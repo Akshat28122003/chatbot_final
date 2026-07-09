@@ -245,10 +245,10 @@ export async function runQuery(
   query: string
 ) {
   const payload = {
-    appName: APP_NAME,
-    userId,
-    sessionId,
-    newMessage: {
+    app_name: APP_NAME,
+    user_id: userId,
+    session_id: sessionId,
+    new_message: {
       role: "user",
       parts: [
         {
@@ -261,7 +261,7 @@ export async function runQuery(
   console.log("RUN PAYLOAD:", payload);
 
   const res = await fetch(
-    buildApiUrl("/run"),
+    buildApiUrl("/api/run"),
     {
       method: "POST",
       headers: {
@@ -279,46 +279,44 @@ export async function runQuery(
 
   console.log("RAW RUN RESPONSE:", data);
 
-  // final response is always last item
-  const finalStep = [...data]
-  .reverse()
-  .find(
-    (step) =>
-      step?.content?.parts?.[0]?.text
-  );
+  // New custom /api/run returns an object
+  // {
+  //   result: { ... }
+  // }
+  const parsedResult = data?.result ?? data;
 
-console.log(
-  "FINAL STEP:",
-  finalStep
-);
-
-  let parsedResult = null;
-
-try {
-  const text =
-    finalStep?.content?.parts?.[0]?.text || "";
-
-  console.log(
-    "FINAL RESULT FULL JSON",
-    text
-  );
-
-  parsedResult = JSON.parse(text);
-} catch (err) {
-  console.warn(
-    "Unable to parse final response",
-    err
-  );
-
-  parsedResult = {
-    raw_response:
-      finalStep?.content?.parts?.[0]?.text ||
-      "",
-  };
-}
+  console.log("PARSED RESULT:", parsedResult);
+  console.log("BT MANIFEST:", parsedResult?.bt_manifest_path);
 
   return {
     raw: data,
     result: parsedResult,
   };
+}
+
+/* =========================
+   GET BT MANIFEST
+========================= */
+
+export async function getBtManifest(
+  manifestFilename: string
+) {
+  const res = await fetch(
+    buildApiUrl(
+      `/api/bt/manifest/${manifestFilename}`
+    )
+  );
+
+  if (!res.ok) {
+    throw new Error("Failed to fetch BT manifest");
+  }
+
+  const data = await res.json();
+
+  console.log(
+    "BT MANIFEST RESPONSE:",
+    data
+  );
+
+  return data;
 }

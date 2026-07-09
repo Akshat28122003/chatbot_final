@@ -12,7 +12,7 @@ import {
   getSessionDetails,
   deleteSession,
   createSession,
-
+  getBtManifest,
   
 } from "./services/api";
 import AutoChart from "./components/AutoChart";
@@ -2710,6 +2710,41 @@ catch (err) {
     console.log("RUN RESPONSE:", response);
 
     const finalResult = response.result;
+    if (finalResult?.bt_manifest_path) {
+  try {
+    console.log(
+      "Fetching BT Manifest:",
+      finalResult.bt_manifest_path
+    );
+
+    const manifest = await getBtManifest(
+      finalResult.bt_manifest_path
+    );
+
+    console.log(
+      "FULL BT MANIFEST:",
+      manifest
+    );
+
+    const reports =
+      manifest?.plot_data ||
+      manifest?.reports ||
+      [];
+
+    console.log(
+      "REPORTS:",
+      reports
+    );
+
+    setBtReports(reports);
+
+  } catch (err) {
+    console.error(
+      "Manifest fetch failed",
+      err
+    );
+  }
+}
     console.log(
   "RESULT PREVIEW",
   finalResult.result
