@@ -1,4 +1,4 @@
-import React,{ useState, useEffect, useRef,useMemo } from "react";
+import React, { useState, useEffect, useRef, useMemo } from "react";
 import axios from "axios";
 import Plot from "react-plotly.js";
 import { motion } from "framer-motion"; // <-- Added Framer Motion
@@ -8,12 +8,12 @@ import { API_BASE_URL } from "./services/api";
 import "./App.css";
 import {
   runQuery,
+  refineQuery,
   listSessions,
   getSessionDetails,
   deleteSession,
   createSession,
   getBtManifest,
-  
 } from "./services/api";
 import AutoChart from "./components/AutoChart";
 import LoginPage from "./pages/LoginPage";
@@ -57,7 +57,9 @@ const CHART_COLORS = [
 // Helper to create the beautiful Bloomberg-style area gradients
 const hexToRgb = (hex) => {
   const result = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(hex);
-  return result ? `${parseInt(result[1], 16)},${parseInt(result[2], 16)},${parseInt(result[3], 16)}` : "37,99,235";
+  return result
+    ? `${parseInt(result[1], 16)},${parseInt(result[2], 16)},${parseInt(result[3], 16)}`
+    : "37,99,235";
 };
 
 const extractBackendErrorMessage = async (response) => {
@@ -68,7 +70,8 @@ const extractBackendErrorMessage = async (response) => {
       const payload = await response.json();
       if (typeof payload?.detail === "string") return payload.detail;
       if (typeof payload?.message === "string") return payload.message;
-      if (typeof payload?.detail?.message === "string") return payload.detail.message;
+      if (typeof payload?.detail?.message === "string")
+        return payload.detail.message;
       if (payload?.detail !== undefined) return JSON.stringify(payload.detail);
       return JSON.stringify(payload);
     }
@@ -98,27 +101,41 @@ const STREAMING_BOUNDARY_PREFIXES = [
   "Analysis complete.",
 ];
 
-const escapeRegExp = (value) =>
-  value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const escapeRegExp = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 const normalizeStreamingText = (text) => {
   let normalized = String(text || "").replace(/\r\n/g, "\n");
 
   STREAMING_BOUNDARY_PREFIXES.forEach((prefix) => {
     const pattern = new RegExp(`(^|[^\\n])\\s*(${escapeRegExp(prefix)})`, "g");
-    normalized = normalized.replace(pattern, (match, previousChar, currentPrefix, offset) => {
-      if (offset === 0) {
-        return currentPrefix;
-      }
-      return `${previousChar}\n${currentPrefix}`;
-    });
+    normalized = normalized.replace(
+      pattern,
+      (match, previousChar, currentPrefix, offset) => {
+        if (offset === 0) {
+          return currentPrefix;
+        }
+        return `${previousChar}\n${currentPrefix}`;
+      },
+    );
   });
 
   // Ensure statements like "All N companies..." start on a new line
-  normalized = normalized.replace(/([a-z\.!?>])\s*(All \d+ companies|Overall,|\*\*All \d+)/gi, "$1\n$2");
-  normalized = normalized.replace(/([a-z0-9\.\)])\s*((?:19|20)\d{2}\s*[–-]\s*Top stocks by)/g, "$1\n$2");
-  normalized = normalized.replace(/([a-z0-9\.\)])\s*((?:19|20)\d{2}\s*[–-]\s*Top \d+\s+stocks by)/gi, "$1\n$2");
-  normalized = normalized.replace(/((?:19|20)\d{2}\s*[–-]\s*Top[^\n]*)(\s+)(\d+\))/g, "$1\n\n$3");
+  normalized = normalized.replace(
+    /([a-z\.!?>])\s*(All \d+ companies|Overall,|\*\*All \d+)/gi,
+    "$1\n$2",
+  );
+  normalized = normalized.replace(
+    /([a-z0-9\.\)])\s*((?:19|20)\d{2}\s*[–-]\s*Top stocks by)/g,
+    "$1\n$2",
+  );
+  normalized = normalized.replace(
+    /([a-z0-9\.\)])\s*((?:19|20)\d{2}\s*[–-]\s*Top \d+\s+stocks by)/gi,
+    "$1\n$2",
+  );
+  normalized = normalized.replace(
+    /((?:19|20)\d{2}\s*[–-]\s*Top[^\n]*)(\s+)(\d+\))/g,
+    "$1\n\n$3",
+  );
 
   return normalized.replace(/\n{3,}/g, "\n\n");
 };
@@ -194,7 +211,9 @@ const parseSerializedArrayString = (value) => {
     return null;
   }
 
-  const matches = Array.from(trimmed.matchAll(/'([^']*)'|"([^"]*)"|([^\s\[\],]+)/g));
+  const matches = Array.from(
+    trimmed.matchAll(/'([^']*)'|"([^"]*)"|([^\s\[\],]+)/g),
+  );
   if (!matches.length) {
     return null;
   }
@@ -203,7 +222,10 @@ const parseSerializedArrayString = (value) => {
     .map((match) => match[1] ?? match[2] ?? match[3] ?? "")
     .map((token) => {
       const normalizedToken = String(token).trim();
-      if (!normalizedToken || /^(?:nan|null|none|nat)$/i.test(normalizedToken)) {
+      if (
+        !normalizedToken ||
+        /^(?:nan|null|none|nat)$/i.test(normalizedToken)
+      ) {
         return null;
       }
 
@@ -247,7 +269,11 @@ const decodeBase64ToBytes = (base64Value) => {
 };
 
 const decodePlotlyBinaryArray = (value) => {
-  if (!isPlainObject(value) || typeof value.dtype !== "string" || typeof value.bdata !== "string") {
+  if (
+    !isPlainObject(value) ||
+    typeof value.dtype !== "string" ||
+    typeof value.bdata !== "string"
+  ) {
     return null;
   }
 
@@ -256,7 +282,10 @@ const decodePlotlyBinaryArray = (value) => {
     return null;
   }
 
-  const buffer = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
+  const buffer = bytes.buffer.slice(
+    bytes.byteOffset,
+    bytes.byteOffset + bytes.byteLength,
+  );
   const dtype = value.dtype.toLowerCase();
 
   try {
@@ -289,7 +318,11 @@ const decodePlotlyBinaryArray = (value) => {
         return null;
     }
   } catch (error) {
-    console.error("Failed to parse Plotly binary array for dtype", dtype, error);
+    console.error(
+      "Failed to parse Plotly binary array for dtype",
+      dtype,
+      error,
+    );
     return null;
   }
 };
@@ -299,7 +332,9 @@ const normalizeEpochLikeArray = (values) => {
     return values;
   }
 
-  const numericValues = values.filter((item) => typeof item === "number" && Number.isFinite(item));
+  const numericValues = values.filter(
+    (item) => typeof item === "number" && Number.isFinite(item),
+  );
   if (numericValues.length !== values.length) {
     return values;
   }
@@ -334,9 +369,12 @@ const normalizePlotlyTrace = (trace) => {
   }
 
   // FIX: Decode binary blob data for the X axis, just like Y and Z!
-  const normalizedX = decodePlotlyBinaryArray(trace.x) ?? normalizeTraceArrayLike(trace.x);
-  const normalizedY = decodePlotlyBinaryArray(trace.y) ?? normalizeTraceArrayLike(trace.y);
-  const normalizedZ = decodePlotlyBinaryArray(trace.z) ?? normalizeTraceArrayLike(trace.z);
+  const normalizedX =
+    decodePlotlyBinaryArray(trace.x) ?? normalizeTraceArrayLike(trace.x);
+  const normalizedY =
+    decodePlotlyBinaryArray(trace.y) ?? normalizeTraceArrayLike(trace.y);
+  const normalizedZ =
+    decodePlotlyBinaryArray(trace.z) ?? normalizeTraceArrayLike(trace.z);
 
   return {
     ...trace,
@@ -394,7 +432,10 @@ const buildSeriesFigureFromValues = ({
   seriesName = "Portfolio Value",
 }) => {
   if (!Array.isArray(values) || values.length === 0) {
-    return createNoticeFigure("This report did not include plottable series data.", title);
+    return createNoticeFigure(
+      "This report did not include plottable series data.",
+      title,
+    );
   }
 
   const normalizedPoints = values
@@ -402,16 +443,24 @@ const buildSeriesFigureFromValues = ({
       const numericValue =
         typeof value === "number"
           ? value
-          : (typeof value === "string" && value.trim() !== "" ? Number(value) : NaN);
+          : typeof value === "string" && value.trim() !== ""
+            ? Number(value)
+            : NaN;
       return {
-        x: Array.isArray(xValues) && xValues[index] !== undefined ? xValues[index] : index + 1,
+        x:
+          Array.isArray(xValues) && xValues[index] !== undefined
+            ? xValues[index]
+            : index + 1,
         y: Number.isFinite(numericValue) ? numericValue : null,
       };
     })
     .filter((point) => point.y !== null);
 
   if (normalizedPoints.length === 0) {
-    return createNoticeFigure("This report only contained non-numeric series values.", title);
+    return createNoticeFigure(
+      "This report only contained non-numeric series values.",
+      title,
+    );
   }
 
   const annotationLines = [];
@@ -462,7 +511,8 @@ const buildSeriesFigureFromValues = ({
       hovermode: "x unified",
       margin: { t: 70, r: 32, b: 70, l: 60 },
       xaxis: {
-        title: Array.isArray(xValues) && xValues.length ? "Date" : "Observation",
+        title:
+          Array.isArray(xValues) && xValues.length ? "Date" : "Observation",
         automargin: true,
       },
       yaxis: {
@@ -519,13 +569,21 @@ const legacyBacktestPayloadToFigure = (value) => {
     });
   }
 
-  const placeholderText = [value.dummy, value.strategy, value.portfolio, value.equity_curve]
+  const placeholderText = [
+    value.dummy,
+    value.strategy,
+    value.portfolio,
+    value.equity_curve,
+  ]
     .filter((item) => typeof item === "string")
     .join(" ");
-  if (placeholderText && /dummy|placeholder|omitted|simulate/i.test(placeholderText)) {
+  if (
+    placeholderText &&
+    /dummy|placeholder|omitted|simulate/i.test(placeholderText)
+  ) {
     return createNoticeFigure(
       "This backtest run produced placeholder plot output. Re-run after the latest generation fixes.",
-      "Plot Not Generated"
+      "Plot Not Generated",
     );
   }
 
@@ -555,13 +613,12 @@ const parsePlotlyFigure = (figureData) => {
 };
 
 const isPlotlyTrace = (trace) =>
-  isPlainObject(trace) && (
-    Array.isArray(trace.x) ||
+  isPlainObject(trace) &&
+  (Array.isArray(trace.x) ||
     Array.isArray(trace.y) ||
     Array.isArray(trace.z) ||
     Array.isArray(trace.values) ||
-    typeof trace.type === "string"
-  );
+    typeof trace.type === "string");
 
 const isPlotlyFigure = (value) =>
   isPlainObject(value) &&
@@ -634,18 +691,16 @@ const normalizePlotlyFigures = (figureData) => {
   }
 
   if (Array.isArray(parsed)) {
-    return parsed
-      .filter(isPlotlyFigure)
-      .map((figure) =>
-        normalizeYearAxisFigure({
-          ...figure,
-          data: (figure.data || []).map(normalizePlotlyTrace),
-          layout: {
-            ...figure.layout,
-            annotations: normalizePlotlyAnnotations(figure.layout?.annotations),
-          },
-        })
-      );
+    return parsed.filter(isPlotlyFigure).map((figure) =>
+      normalizeYearAxisFigure({
+        ...figure,
+        data: (figure.data || []).map(normalizePlotlyTrace),
+        layout: {
+          ...figure.layout,
+          annotations: normalizePlotlyAnnotations(figure.layout?.annotations),
+        },
+      }),
+    );
   }
 
   return [];
@@ -659,7 +714,7 @@ const getRecordTableColumns = (rows = []) =>
     rows.reduce((columns, row) => {
       Object.keys(row || {}).forEach((key) => columns.add(key));
       return columns;
-    }, new Set())
+    }, new Set()),
   );
 
 const BACKTEST_TABLE_HIDDEN_COLUMNS = new Set([
@@ -680,11 +735,15 @@ const normalizeBacktestTableRows = (rows = []) =>
 
     // Normalize legacy "Infinity" string from old saved JSON files
     // — compute from actual trade data: total gross profit = avgWin * winningTrades
-    if (existingProfitFactor === "Infinity" || existingProfitFactor === "infinity") {
+    if (
+      existingProfitFactor === "Infinity" ||
+      existingProfitFactor === "infinity"
+    ) {
       const avgWin = Number(row.avg_win ?? row.Avg_Win ?? row["Avg Win"] ?? 0);
-      normalizedRow.profit_factor = Number.isFinite(winningTrades) && winningTrades > 0
-        ? Math.round(avgWin * winningTrades * 100) / 100
-        : 0;
+      normalizedRow.profit_factor =
+        Number.isFinite(winningTrades) && winningTrades > 0
+          ? Math.round(avgWin * winningTrades * 100) / 100
+          : 0;
       if (!normalizedRow.profit_factor_note) {
         normalizedRow.profit_factor_note = "no losing trades";
       }
@@ -697,14 +756,24 @@ const normalizeBacktestTableRows = (rows = []) =>
       normalizedRow.profit_factor === 0 ||
       normalizedRow.profit_factor === "0";
 
-    if (isMissingProfitFactor && Number.isFinite(winningTrades) && Number.isFinite(losingTrades) && winningTrades > 0 && losingTrades === 0) {
+    if (
+      isMissingProfitFactor &&
+      Number.isFinite(winningTrades) &&
+      Number.isFinite(losingTrades) &&
+      winningTrades > 0 &&
+      losingTrades === 0
+    ) {
       const avgWin = Number(row.avg_win ?? row.Avg_Win ?? row["Avg Win"] ?? 0);
-      normalizedRow.profit_factor = Math.round(avgWin * winningTrades * 100) / 100;
+      normalizedRow.profit_factor =
+        Math.round(avgWin * winningTrades * 100) / 100;
       normalizedRow.profit_factor_note = "No losing trades";
     }
 
     Object.keys(normalizedRow).forEach((key) => {
-      if (key.toLowerCase().includes("year") && typeof normalizedRow[key] === "number") {
+      if (
+        key.toLowerCase().includes("year") &&
+        typeof normalizedRow[key] === "number"
+      ) {
         normalizedRow[key] = String(normalizedRow[key]);
       }
     });
@@ -713,7 +782,9 @@ const normalizeBacktestTableRows = (rows = []) =>
   });
 
 const getBacktestTableColumns = (rows = []) =>
-  getRecordTableColumns(rows).filter((column) => !BACKTEST_TABLE_HIDDEN_COLUMNS.has(column));
+  getRecordTableColumns(rows).filter(
+    (column) => !BACKTEST_TABLE_HIDDEN_COLUMNS.has(column),
+  );
 
 const RESULT_COLUMN_LABELS = {
   SYMBOL: "Stock",
@@ -755,9 +826,15 @@ const getDisplayColumnLabel = (column) => {
 
 const getResultDisplayColumns = (resultPreview) => {
   const columns = resultPreview?.columns || [];
-  const hasFiscalYear = columns.some((column) => normalizeColumnName(column) === "FISCALYEAR");
-  const sectorKey = columns.find((column) => normalizeColumnName(column) === "SECTOR");
-  const industryKey = columns.find((column) => normalizeColumnName(column) === "INDUSTRY");
+  const hasFiscalYear = columns.some(
+    (column) => normalizeColumnName(column) === "FISCALYEAR",
+  );
+  const sectorKey = columns.find(
+    (column) => normalizeColumnName(column) === "SECTOR",
+  );
+  const industryKey = columns.find(
+    (column) => normalizeColumnName(column) === "INDUSTRY",
+  );
   const displayColumns = [];
   const seenIds = new Set();
 
@@ -819,20 +896,23 @@ const useElementWidth = () => {
   const [width, setWidth] = useState(0);
 
   useEffect(() => {
-    
     const element = ref.current;
     if (!element) return undefined;
 
     const updateWidth = () => {
       const nextWidth = element.getBoundingClientRect().width;
-      setWidth((currentWidth) => (Math.abs(currentWidth - nextWidth) > 1 ? nextWidth : currentWidth));
+      setWidth((currentWidth) =>
+        Math.abs(currentWidth - nextWidth) > 1 ? nextWidth : currentWidth,
+      );
     };
 
     updateWidth();
 
     const observer = new ResizeObserver((entries) => {
       const nextWidth = entries[0]?.contentRect?.width || 0;
-      setWidth((currentWidth) => (Math.abs(currentWidth - nextWidth) > 1 ? nextWidth : currentWidth));
+      setWidth((currentWidth) =>
+        Math.abs(currentWidth - nextWidth) > 1 ? nextWidth : currentWidth,
+      );
     });
 
     observer.observe(element);
@@ -865,25 +945,37 @@ const getPlotHeight = (figure, plotWidth = 0, compact = false) => {
   const traceCount = figure?.data?.length || 0;
   const hasSubplots = layout.grid?.rows || layout.yaxis2 || layout.xaxis2;
   const numRows = layout.grid?.rows || (hasSubplots ? 2 : 1);
-  const layoutHeight = isFiniteNumber(layout.height) ? Number(layout.height) : null;
+  const layoutHeight = isFiniteNumber(layout.height)
+    ? Number(layout.height)
+    : null;
   const hasRangeSlider = isTimeSeriesFigure(figure) && !isHeatmapFigure(figure);
   const sliderPadding = hasRangeSlider ? 40 : 0;
   const primaryType = getPrimaryTraceType(figure);
-  const { count: categoryCount, maxLabelLength, avgLabelLength } = getFigureCategoryStats(figure);
+  const {
+    count: categoryCount,
+    maxLabelLength,
+    avgLabelLength,
+  } = getFigureCategoryStats(figure);
 
   if (primaryType && PIE_LIKE_TRACE_TYPES.has(primaryType)) {
     const pieBase = compact ? 500 : 720;
     const categoryPadding = categoryCount * (compact ? 18 : 26);
     const labelPadding = maxLabelLength * (compact ? 4 : 6);
-    const desiredHeight = layoutHeight ?? (pieBase + categoryPadding + labelPadding);
+    const desiredHeight =
+      layoutHeight ?? pieBase + categoryPadding + labelPadding;
     return clamp(desiredHeight, compact ? 420 : 640, compact ? 820 : 1100);
   }
 
   if (isBarLikeFigure(figure) && categoryCount > 0) {
     const barTrace = getPrimaryBarTrace(figure);
     const orientation = String(barTrace?.orientation || "").toLowerCase();
-    if (orientation === "h" && (categoryCount >= 8 || maxLabelLength > 12 || avgLabelLength > 9)) {
-      const desiredHeight = layoutHeight ?? (compact ? 320 + categoryCount * 30 : 360 + categoryCount * 36);
+    if (
+      orientation === "h" &&
+      (categoryCount >= 8 || maxLabelLength > 12 || avgLabelLength > 9)
+    ) {
+      const desiredHeight =
+        layoutHeight ??
+        (compact ? 320 + categoryCount * 30 : 360 + categoryCount * 36);
       return clamp(desiredHeight, compact ? 360 : 520, compact ? 920 : 1280);
     }
     if (categoryCount >= 10 || maxLabelLength > 12) {
@@ -903,41 +995,71 @@ const getPlotHeight = (figure, plotWidth = 0, compact = false) => {
   }
 
   if (compact) {
-    const widthDrivenBase = plotWidth > 0 ? Math.round(Math.max(400, plotWidth * (hasSubplots ? 1.15 : 0.95))) : (hasSubplots ? 600 : 500);
-    const tracePadding = traceCount > 4 ? Math.min(180, traceCount * 14) : traceCount * 10;
+    const widthDrivenBase =
+      plotWidth > 0
+        ? Math.round(Math.max(400, plotWidth * (hasSubplots ? 1.15 : 0.95)))
+        : hasSubplots
+          ? 600
+          : 500;
+    const tracePadding =
+      traceCount > 4 ? Math.min(180, traceCount * 14) : traceCount * 10;
     const rowPadding = (numRows - 1) * 90;
-    const desiredHeight = layoutHeight ?? (widthDrivenBase + tracePadding + rowPadding + sliderPadding);
+    const desiredHeight =
+      layoutHeight ??
+      widthDrivenBase + tracePadding + rowPadding + sliderPadding;
     return clamp(desiredHeight, 300, hasSubplots ? 440 : 400);
   }
 
-  const widthDrivenBase = plotWidth > 0 ? Math.round(Math.max(420, plotWidth * (hasSubplots ? 0.86 : 0.74))) : (hasSubplots ? 620 : 500);
-  const tracePadding = traceCount > 4 ? Math.min(220, traceCount * 18) : traceCount * 12;
+  const widthDrivenBase =
+    plotWidth > 0
+      ? Math.round(Math.max(420, plotWidth * (hasSubplots ? 0.86 : 0.74)))
+      : hasSubplots
+        ? 620
+        : 500;
+  const tracePadding =
+    traceCount > 4 ? Math.min(220, traceCount * 18) : traceCount * 12;
   const rowPadding = (numRows - 1) * 110;
-  const desiredHeight = layoutHeight ?? (widthDrivenBase + tracePadding + rowPadding + sliderPadding);
+  const desiredHeight =
+    layoutHeight ?? widthDrivenBase + tracePadding + rowPadding + sliderPadding;
   return clamp(desiredHeight, 360, hasSubplots ? 560 : 480);
 };
 
 const isHeatmapFigure = (figure) =>
-  figure?.data?.some((trace) => trace.type === "heatmap" || trace.type === "contour");
+  figure?.data?.some(
+    (trace) => trace.type === "heatmap" || trace.type === "contour",
+  );
 
-const PIE_LIKE_TRACE_TYPES = new Set(["pie", "sunburst", "treemap", "funnelarea"]);
+const PIE_LIKE_TRACE_TYPES = new Set([
+  "pie",
+  "sunburst",
+  "treemap",
+  "funnelarea",
+]);
 
 const getPrimaryTraceType = (figure) =>
   String(figure?.data?.[0]?.type || "").toLowerCase();
 
 const isPieLikeFigure = (figure) =>
-  figure?.data?.some((trace) => PIE_LIKE_TRACE_TYPES.has(String(trace?.type || "").toLowerCase()));
+  figure?.data?.some((trace) =>
+    PIE_LIKE_TRACE_TYPES.has(String(trace?.type || "").toLowerCase()),
+  );
 
 const isBarLikeFigure = (figure) =>
   (figure?.data || []).length > 0 &&
-  (figure?.data || []).every((trace) => String(trace?.type || "").toLowerCase() === "bar");
+  (figure?.data || []).every(
+    (trace) => String(trace?.type || "").toLowerCase() === "bar",
+  );
 
 const getPrimaryBarTrace = (figure) =>
-  (figure?.data || []).find((trace) => String(trace?.type || "").toLowerCase() === "bar") || null;
+  (figure?.data || []).find(
+    (trace) => String(trace?.type || "").toLowerCase() === "bar",
+  ) || null;
 
 const getFigureCategoryLabels = (figure) => {
   if (isPieLikeFigure(figure)) {
-    return Array.isArray(figure?.data?.[0]?.labels) ? figure.data[0].labels : [];
+    return Array.isArray(figure?.data?.[0]?.labels)
+      ? figure.data[0].labels
+      : [];
   }
 
   if (isBarLikeFigure(figure)) {
@@ -962,20 +1084,23 @@ const getFigureCategoryStats = (figure) => {
 
   const lengths = labels.map((label) => label.length);
   const maxLabelLength = Math.max(...lengths);
-  const avgLabelLength = lengths.reduce((sum, len) => sum + len, 0) / lengths.length;
+  const avgLabelLength =
+    lengths.reduce((sum, len) => sum + len, 0) / lengths.length;
   return { count: labels.length, maxLabelLength, avgLabelLength };
 };
 
 const isTimeSeriesFigure = (figure) => {
   const layout = figure?.layout || {};
   if (layout.xaxis?.type === "date") return true;
-  const xTitle = typeof layout.xaxis?.title === "string"
-    ? layout.xaxis.title
-    : layout.xaxis?.title?.text || "";
+  const xTitle =
+    typeof layout.xaxis?.title === "string"
+      ? layout.xaxis.title
+      : layout.xaxis?.title?.text || "";
   if (/date/i.test(xTitle)) return true;
   const firstTrace = (figure?.data || [])[0];
   const sample = firstTrace?.x?.[0];
-  if (typeof sample === "string" && /^\d{4}-\d{2}-\d{2}/.test(sample)) return true;
+  if (typeof sample === "string" && /^\d{4}-\d{2}-\d{2}/.test(sample))
+    return true;
   return false;
 };
 
@@ -1005,10 +1130,15 @@ const getMeaningfulLegendNames = (figure) =>
 const getLegendPresentation = (figure, plotWidth = 0) => {
   const traceCount = getLegendTraceCount(figure);
   const legendNames = getMeaningfulLegendNames(figure);
-  const maxLegendNameLength = legendNames.length > 0 ? Math.max(...legendNames.map((name) => name.length)) : 0;
-  const avgLegendNameLength = legendNames.length > 0
-    ? legendNames.reduce((sum, name) => sum + name.length, 0) / legendNames.length
-    : 0;
+  const maxLegendNameLength =
+    legendNames.length > 0
+      ? Math.max(...legendNames.map((name) => name.length))
+      : 0;
+  const avgLegendNameLength =
+    legendNames.length > 0
+      ? legendNames.reduce((sum, name) => sum + name.length, 0) /
+        legendNames.length
+      : 0;
 
   const useSidebar =
     traceCount >= 7 ||
@@ -1033,7 +1163,10 @@ const getLegendRowCount = (traceCount, plotWidth = 0) => {
 };
 
 const getLegendLayout = (figure, plotWidth = 0) => {
-  const { traceCount, maxLegendNameLength, useSidebar } = getLegendPresentation(figure, plotWidth);
+  const { traceCount, maxLegendNameLength, useSidebar } = getLegendPresentation(
+    figure,
+    plotWidth,
+  );
   if (traceCount <= 1) {
     return {};
   }
@@ -1072,14 +1205,16 @@ const getLegendLayout = (figure, plotWidth = 0) => {
     y: baseY - extraRowOffset,
     xanchor: "center",
     x: 0.5,
-    font: { size: denseLegend ? (plotWidth > 0 && plotWidth < 700 ? 9 : 10) : 11 },
+    font: {
+      size: denseLegend ? (plotWidth > 0 && plotWidth < 700 ? 9 : 10) : 11,
+    },
     traceorder: "normal",
     itemsizing: "constant",
     bgcolor: "rgba(255,255,255,0.78)",
     bordercolor: "rgba(148,163,184,0.35)",
     borderwidth: 1,
     entrywidthmode: "pixels",
-    entrywidth: maxLegendNameLength > 14 ? 125 : (traceCount <= 4 ? 110 : 95),
+    entrywidth: maxLegendNameLength > 14 ? 125 : traceCount <= 4 ? 110 : 95,
     itemclick: "toggleothers",
     itemdoubleclick: "toggle",
   };
@@ -1087,15 +1222,28 @@ const getLegendLayout = (figure, plotWidth = 0) => {
 
 const getChartMargin = (figure, plotWidth = 0, compact = false) => {
   const traceCount = getLegendTraceCount(figure);
-  const { useSidebar, maxLegendNameLength } = getLegendPresentation(figure, plotWidth);
-  const hasSubplots = figure?.layout?.grid?.rows || figure?.layout?.yaxis2 || figure?.layout?.xaxis2;
-  const hasAnnotations = Array.isArray(figure?.layout?.annotations) && figure.layout.annotations.length > 0;
+  const { useSidebar, maxLegendNameLength } = getLegendPresentation(
+    figure,
+    plotWidth,
+  );
+  const hasSubplots =
+    figure?.layout?.grid?.rows ||
+    figure?.layout?.yaxis2 ||
+    figure?.layout?.xaxis2;
+  const hasAnnotations =
+    Array.isArray(figure?.layout?.annotations) &&
+    figure.layout.annotations.length > 0;
   const legendRows = getLegendRowCount(traceCount, plotWidth);
-  const legendBottomPadding = traceCount > 1
-    ? (compact ? 45 : 75) + Math.max(0, legendRows - 1) * (compact ? 22 : 26)
-    : 0;
+  const legendBottomPadding =
+    traceCount > 1
+      ? (compact ? 45 : 75) + Math.max(0, legendRows - 1) * (compact ? 22 : 26)
+      : 0;
   const primaryType = getPrimaryTraceType(figure);
-  const { count: categoryCount, maxLabelLength, avgLabelLength } = getFigureCategoryStats(figure);
+  const {
+    count: categoryCount,
+    maxLabelLength,
+    avgLabelLength,
+  } = getFigureCategoryStats(figure);
 
   if (primaryType && PIE_LIKE_TRACE_TYPES.has(primaryType)) {
     const sideMargin = compact
@@ -1113,12 +1261,17 @@ const getChartMargin = (figure, plotWidth = 0, compact = false) => {
   if (isBarLikeFigure(figure) && categoryCount > 0) {
     const barTrace = getPrimaryBarTrace(figure);
     const orientation = String(barTrace?.orientation || "").toLowerCase();
-    if (orientation === "h" && (categoryCount >= 8 || maxLabelLength > 12 || avgLabelLength > 9)) {
+    if (
+      orientation === "h" &&
+      (categoryCount >= 8 || maxLabelLength > 12 || avgLabelLength > 9)
+    ) {
       return {
         t: compact ? 42 : 88,
         r: compact ? 28 : 48,
         b: compact ? 36 : 64,
-        l: compact ? Math.min(150, 60 + maxLabelLength * 5) : Math.min(280, 110 + maxLabelLength * 8),
+        l: compact
+          ? Math.min(150, 60 + maxLabelLength * 5)
+          : Math.min(280, 110 + maxLabelLength * 8),
         pad: compact ? 0 : 8,
       };
     }
@@ -1129,7 +1282,7 @@ const getChartMargin = (figure, plotWidth = 0, compact = false) => {
       ? Math.min(180, 90 + maxLegendNameLength * 4)
       : Math.min(320, 150 + maxLegendNameLength * 6);
     return {
-      t: hasAnnotations ? (compact ? 52 : 92) : (compact ? 32 : 76),
+      t: hasAnnotations ? (compact ? 52 : 92) : compact ? 32 : 76,
       r: rightMargin,
       b: compact ? 52 : 78,
       l: compact ? 38 : 68,
@@ -1148,11 +1301,18 @@ const getChartMargin = (figure, plotWidth = 0, compact = false) => {
   }
 
   return {
-    t: hasAnnotations ? (plotWidth < 700 ? 100 : 88) : (plotWidth < 700 ? 84 : 72),
+    t: hasAnnotations
+      ? plotWidth < 700
+        ? 100
+        : 88
+      : plotWidth < 700
+        ? 84
+        : 72,
     r: 28,
-    b: hasSubplots || traceCount > 1
-      ? (plotWidth < 700 ? 95 : 85) + legendBottomPadding
-      : 85,
+    b:
+      hasSubplots || traceCount > 1
+        ? (plotWidth < 700 ? 95 : 85) + legendBottomPadding
+        : 85,
     l: 62,
     pad: 8,
   };
@@ -1166,7 +1326,7 @@ const isHtmlDocument = (value) => {
 const looksLikeHtml = (value) => {
   if (typeof value !== "string") return false;
   return /<\s*(?:!doctype\s+html|html|table|thead|tbody|tr|td|th|div|section|article|style|svg|body)[\s>]/i.test(
-    value.trim().slice(0, 200)
+    value.trim().slice(0, 200),
   );
 };
 
@@ -1180,8 +1340,12 @@ const escapeHtml = (value) =>
 
 const buildHtmlDownloadContent = (title, payload, report) => {
   const htmlSource =
-    (typeof report?.html === "string" && looksLikeHtml(report.html) && report.html.trim()) ||
-    (isPlainObject(payload) && typeof payload.html === "string" && payload.html.trim()) ||
+    (typeof report?.html === "string" &&
+      looksLikeHtml(report.html) &&
+      report.html.trim()) ||
+    (isPlainObject(payload) &&
+      typeof payload.html === "string" &&
+      payload.html.trim()) ||
     (typeof payload === "string" && looksLikeHtml(payload) && payload.trim()) ||
     (looksLikeHtml(payload) ? payload : null);
 
@@ -1234,7 +1398,12 @@ const downloadHtmlReport = (report, payload, title) => {
   const url = URL.createObjectURL(blob);
   const anchor = document.createElement("a");
   anchor.href = url;
-  anchor.download = `${(title || "backtest-report").replace(/[^a-z0-9._-]+/gi, "-").replace(/-+/g, "-").replace(/^-|-$/g, "") || "backtest-report"}.html`;
+  anchor.download = `${
+    (title || "backtest-report")
+      .replace(/[^a-z0-9._-]+/gi, "-")
+      .replace(/-+/g, "-")
+      .replace(/^-|-$/g, "") || "backtest-report"
+  }.html`;
   document.body.appendChild(anchor);
   anchor.click();
   anchor.remove();
@@ -1324,7 +1493,10 @@ const PORTFOLIO_SUMMARY_METRIC_LABELS = {
 
 const PORTFOLIO_SUMMARY_HIDDEN_KEYS = new Set(["Ticker"]);
 
-const PORTFOLIO_SUMMARY_CURRENCY_KEYS = new Set(["Initial_Portfolio", "Final_Portfolio"]);
+const PORTFOLIO_SUMMARY_CURRENCY_KEYS = new Set([
+  "Initial_Portfolio",
+  "Final_Portfolio",
+]);
 const PORTFOLIO_SUMMARY_PERCENT_KEYS = new Set([
   "Cumulative_Return",
   "Annualized_Return",
@@ -1338,7 +1510,9 @@ const formatPortfolioSummaryMetricValue = (key, value) => {
   const numericValue =
     typeof value === "number"
       ? value
-      : (typeof value === "string" && value.trim() !== "" ? Number(value) : NaN);
+      : typeof value === "string" && value.trim() !== ""
+        ? Number(value)
+        : NaN;
 
   if (!Number.isFinite(numericValue)) {
     return String(value);
@@ -1361,7 +1535,7 @@ const formatPortfolioSummaryMetricValue = (key, value) => {
 
 const getOrderedPortfolioSummaryMetrics = (metrics = {}) => {
   const entries = Object.entries(metrics || {}).filter(
-    ([key]) => !PORTFOLIO_SUMMARY_HIDDEN_KEYS.has(key) && !/_note$/i.test(key)
+    ([key]) => !PORTFOLIO_SUMMARY_HIDDEN_KEYS.has(key) && !/_note$/i.test(key),
   );
   const used = new Set();
   const ordered = [];
@@ -1386,8 +1560,11 @@ const isPortfolioSummaryPayload = (report, payload) => {
   const reportName = String(report?.name || "");
   return (
     /portfolio_summary/i.test(reportName) ||
-    (isPlainObject(payload) && isPlainObject(payload.metrics) &&
-      Object.keys(payload.metrics).some((key) => PORTFOLIO_SUMMARY_METRIC_LABELS[key]))
+    (isPlainObject(payload) &&
+      isPlainObject(payload.metrics) &&
+      Object.keys(payload.metrics).some(
+        (key) => PORTFOLIO_SUMMARY_METRIC_LABELS[key],
+      ))
   );
 };
 
@@ -1395,7 +1572,9 @@ const getPortfolioSummaryMetricTone = (key, value, metrics = {}) => {
   const numericValue =
     typeof value === "number"
       ? value
-      : (typeof value === "string" && value.trim() !== "" ? Number(value) : NaN);
+      : typeof value === "string" && value.trim() !== ""
+        ? Number(value)
+        : NaN;
 
   if (!Number.isFinite(numericValue)) return "";
 
@@ -1409,7 +1588,14 @@ const getPortfolioSummaryMetricTone = (key, value, metrics = {}) => {
     }
   }
 
-  if (["Cumulative_Return", "Annualized_Return", "Sharpe_Ratio", "Gain_to_Loss_Ratio"].includes(key)) {
+  if (
+    [
+      "Cumulative_Return",
+      "Annualized_Return",
+      "Sharpe_Ratio",
+      "Gain_to_Loss_Ratio",
+    ].includes(key)
+  ) {
     return numericValue >= 0 ? "positive" : "negative";
   }
 
@@ -1422,7 +1608,9 @@ const getPortfolioSummaryMetricTone = (key, value, metrics = {}) => {
 
 const parseBacktestReportMeta = (name = "") => {
   const baseName = String(name).split(/[\\/]/).pop() || "";
-  const match = baseName.match(/^(.*)_(strategy_plot|portfolio_value)_(\d{8}_\d{6})\.(?:json|html)$/i);
+  const match = baseName.match(
+    /^(.*)_(strategy_plot|portfolio_value)_(\d{8}_\d{6})\.(?:json|html)$/i,
+  );
   if (!match) {
     return { ticker: null, kind: null };
   }
@@ -1439,7 +1627,10 @@ const groupBacktestReports = (reports = []) => {
 
   for (const report of reports || []) {
     const meta = parseBacktestReportMeta(report?.name);
-    if (!meta.ticker || !["strategy_plot", "portfolio_value"].includes(meta.kind)) {
+    if (
+      !meta.ticker ||
+      !["strategy_plot", "portfolio_value"].includes(meta.kind)
+    ) {
       standalone.push(report);
       continue;
     }
@@ -1461,61 +1652,73 @@ const groupBacktestReports = (reports = []) => {
   }
 
   return {
-    tickerGroups: Array.from(grouped.values()).sort((a, b) => a.ticker.localeCompare(b.ticker)),
+    tickerGroups: Array.from(grouped.values()).sort((a, b) =>
+      a.ticker.localeCompare(b.ticker),
+    ),
     standaloneReports: standalone,
   };
 };
 
-const BacktestReportCard = ({ report, compact = false, titleOverride = null }) => {
+const BacktestReportCard = ({
+  report,
+  compact = false,
+  titleOverride = null,
+}) => {
   const [cardRef, cardWidth] = useElementWidth();
   // const payload =
   //   report?.json ??
   //   (typeof report?.html === "string" && !looksLikeHtml(report.html)
   //     ? parsePlotlyFigure(report.html)
   //     : null);
-  console.log(
-  "BACKTEST REPORT",
-  JSON.stringify(report, null, 2)
-);
+  console.log("BACKTEST REPORT", JSON.stringify(report, null, 2));
 
-const payload =
-  report?.json ??
-  report?.data ??
-  report?.chart ??
-  report?.figure ??
-  report?.plot ??
-  (
-    typeof report?.html === "string" &&
-    !looksLikeHtml(report.html)
+  const payload =
+    report?.json ??
+    report?.data ??
+    report?.chart ??
+    report?.figure ??
+    report?.plot ??
+    (typeof report?.html === "string" && !looksLikeHtml(report.html)
       ? parsePlotlyFigure(report.html)
-      : null
-  );
+      : null);
   console.log("PAYLOAD", payload);
-  console.log(
-  "NORMALIZED FIGURES",
-  normalizePlotlyFigures(payload)
-);
+  console.log("NORMALIZED FIGURES", normalizePlotlyFigures(payload));
   const reportTitle = titleOverride || getBacktestReportLabel(report);
   const downloadTitle = humanizeReportName(report?.name);
   const figures = normalizePlotlyFigures(payload);
-  const tableRows =
-    isRecordArray(payload)
-      ? payload
-      : (isPlainObject(payload) && isRecordArray(payload.rows) ? payload.rows : null);
-  const normalizedTableRows = tableRows ? normalizeBacktestTableRows(tableRows) : null;
-  const summaryMetrics = isPlainObject(payload) && isPlainObject(payload.metrics) ? payload.metrics : null;
+  const tableRows = isRecordArray(payload)
+    ? payload
+    : isPlainObject(payload) && isRecordArray(payload.rows)
+      ? payload.rows
+      : null;
+  const normalizedTableRows = tableRows
+    ? normalizeBacktestTableRows(tableRows)
+    : null;
+  const summaryMetrics =
+    isPlainObject(payload) && isPlainObject(payload.metrics)
+      ? payload.metrics
+      : null;
   const isPortfolioSummary = isPortfolioSummaryPayload(report, payload);
   const htmlSource =
-    (typeof report?.html === "string" && looksLikeHtml(report.html) && report.html.trim()) ||
+    (typeof report?.html === "string" &&
+      looksLikeHtml(report.html) &&
+      report.html.trim()) ||
     (typeof payload === "string" && looksLikeHtml(payload) && payload.trim()) ||
-    (isPlainObject(payload) && typeof payload.html === "string" && payload.html.trim()) ||
+    (isPlainObject(payload) &&
+      typeof payload.html === "string" &&
+      payload.html.trim()) ||
     null;
 
   if (figures.length > 0) {
     const columns = compact ? 1 : getResponsivePlotColumns(cardWidth);
     const plotWidth = getResponsivePlotWidth(cardWidth, columns);
     return (
-      <div className={compact ? "bt-report-card bt-report-card-compact" : "bt-report-card"} ref={cardRef}>
+      <div
+        className={
+          compact ? "bt-report-card bt-report-card-compact" : "bt-report-card"
+        }
+        ref={cardRef}
+      >
         <div className="bt-report-header">
           <div className="bt-report-title">{reportTitle}</div>
           <button
@@ -1526,7 +1729,13 @@ const payload =
             Download HTML
           </button>
         </div>
-        <div className={compact ? "bt-report-plot-grid bt-report-plot-grid-compact" : "bt-report-plot-grid"}>
+        <div
+          className={
+            compact
+              ? "bt-report-plot-grid bt-report-plot-grid-compact"
+              : "bt-report-plot-grid"
+          }
+        >
           {figures.map((figure, index) => {
             const calculatedHeight = getPlotHeight(figure, plotWidth, compact);
             const isHeatmap = isHeatmapFigure(figure);
@@ -1540,8 +1749,8 @@ const payload =
             }
 
             return (
-              <motion.div 
-                className="bt-report-plot-container" 
+              <motion.div
+                className="bt-report-plot-container"
                 key={`${reportTitle}-${index}`}
                 initial={{ opacity: 0, y: 20 }}
                 animate={{ opacity: 1, y: 0 }}
@@ -1549,9 +1758,15 @@ const payload =
               >
                 <Plot
                   data={(figure.data || []).map((trace, i) => {
-                    const isLineChart = trace.type === 'scatter' || trace.type === 'scattergl' || !trace.type;
-                    const baseColor = trace.line?.color || trace.marker?.color || CHART_COLORS[i % CHART_COLORS.length];
-                    
+                    const isLineChart =
+                      trace.type === "scatter" ||
+                      trace.type === "scattergl" ||
+                      !trace.type;
+                    const baseColor =
+                      trace.line?.color ||
+                      trace.marker?.color ||
+                      CHART_COLORS[i % CHART_COLORS.length];
+
                     return {
                       ...trace,
                       marker: {
@@ -1565,25 +1780,47 @@ const payload =
                         smoothing: isLineChart ? 1.1 : undefined,
                         color: baseColor,
                       },
-                      fill: isLineChart && (!trace.fill || trace.fill === 'none') ? "tozeroy" : trace.fill,
-                      fillcolor: isLineChart && !trace.fillcolor ? `rgba(${hexToRgb(baseColor)},0.08)` : trace.fillcolor,
+                      fill:
+                        isLineChart && (!trace.fill || trace.fill === "none")
+                          ? "tozeroy"
+                          : trace.fill,
+                      fillcolor:
+                        isLineChart && !trace.fillcolor
+                          ? `rgba(${hexToRgb(baseColor)},0.08)`
+                          : trace.fillcolor,
                     };
                   })}
                   layout={{
                     ...CHART_THEME,
                     ...figureLayout,
                     dragmode: "pan",
-                    annotations: normalizePlotlyAnnotations(figureLayout.annotations, compact),
+                    annotations: normalizePlotlyAnnotations(
+                      figureLayout.annotations,
+                      compact,
+                    ),
                     autosize: true,
-                    height: Math.max(460, calculatedHeight), /* PREMIUM HEIGHT */
-                    showlegend: (isHeatmap || isPieLike) ? false : (figureLayout.showlegend ?? (figure.data?.length || 0) > 1),
-                    legend: (isHeatmap || isPieLike) ? undefined : {
-                      orientation: "h", /* TOP LEGENDS */
-                      y: 1.15,
-                      x: 0,
-                      font: { size: 12, color: "#475569" }, /* DARK TEXT FOR LIGHT THEME */
-                      bgcolor: "rgba(0,0,0,0)",
-                    },
+                    height: Math.max(
+                      460,
+                      calculatedHeight,
+                    ) /* PREMIUM HEIGHT */,
+                    showlegend:
+                      isHeatmap || isPieLike
+                        ? false
+                        : (figureLayout.showlegend ??
+                          (figure.data?.length || 0) > 1),
+                    legend:
+                      isHeatmap || isPieLike
+                        ? undefined
+                        : {
+                            orientation: "h" /* TOP LEGENDS */,
+                            y: 1.15,
+                            x: 0,
+                            font: {
+                              size: 12,
+                              color: "#475569",
+                            } /* DARK TEXT FOR LIGHT THEME */,
+                            bgcolor: "rgba(0,0,0,0)",
+                          },
                     xaxis: {
                       ...figureLayout.xaxis,
                       automargin: true,
@@ -1597,7 +1834,7 @@ const payload =
                     margin: {
                       ...figureLayout.margin,
                       ...chartMargin,
-                    }
+                    },
                   }}
                   config={{
                     responsive: true,
@@ -1612,24 +1849,23 @@ const payload =
                       scale: 2,
                     },
                     modeBarButtonsToRemove: [
-                      "lasso2d", 
-                      "select2d", 
-                      "autoScale2d", 
-                      "toggleSpikelines"
+                      "lasso2d",
+                      "select2d",
+                      "autoScale2d",
+                      "toggleSpikelines",
                     ],
                   }}
                   useResizeHandler={true}
                   onInitialized={() => {
-  setTimeout(() => {
-    window.dispatchEvent(new Event("resize"));
-  }, 300);
-}}
-
-onUpdate={() => {
-  setTimeout(() => {
-    window.dispatchEvent(new Event("resize"));
-  }, 300);
-}}
+                    setTimeout(() => {
+                      window.dispatchEvent(new Event("resize"));
+                    }, 300);
+                  }}
+                  onUpdate={() => {
+                    setTimeout(() => {
+                      window.dispatchEvent(new Event("resize"));
+                    }, 300);
+                  }}
                   style={{ width: "100%", height: `${calculatedHeight}px` }}
                 />
               </motion.div>
@@ -1661,24 +1897,32 @@ onUpdate={() => {
               <div className="bt-summary-eyebrow">Aggregated Backtest</div>
               <h4 className="bt-summary-heading">Portfolio Summary</h4>
               <p className="bt-summary-copy">
-                Combined performance across the selected tickers, focused on the portfolio-level metrics for this backtest.
+                Combined performance across the selected tickers, focused on the
+                portfolio-level metrics for this backtest.
               </p>
             </div>
             <div className="bt-summary-badge">
-              {tableRows?.length ? `${tableRows.length} tickers` : "Portfolio metrics"}
+              {tableRows?.length
+                ? `${tableRows.length} tickers`
+                : "Portfolio metrics"}
             </div>
           </div>
 
           <div className="bt-summary-metric-grid">
             {orderedMetrics.map(([key, value]) => {
-              const tone = getPortfolioSummaryMetricTone(key, value, summaryMetrics);
+              const tone = getPortfolioSummaryMetricTone(
+                key,
+                value,
+                summaryMetrics,
+              );
               return (
                 <div
                   key={key}
                   className={`bt-summary-stat${tone ? ` bt-summary-stat-${tone}` : ""}`}
                 >
                   <span className="bt-summary-stat-label">
-                    {PORTFOLIO_SUMMARY_METRIC_LABELS[key] || humanizeColumnName(key)}
+                    {PORTFOLIO_SUMMARY_METRIC_LABELS[key] ||
+                      humanizeColumnName(key)}
                   </span>
                   <span className="bt-summary-stat-value">
                     {formatPortfolioSummaryMetricValue(key, value)}
@@ -1687,7 +1931,6 @@ onUpdate={() => {
               );
             })}
           </div>
-
         </div>
       </div>
     );
@@ -1720,7 +1963,9 @@ onUpdate={() => {
               {normalizedTableRows.map((row, rowIndex) => (
                 <tr key={`${reportTitle}-${rowIndex}`}>
                   {columns.map((column) => (
-                    <td key={`${column}-${rowIndex}`}>{formatMetricValue(row?.[column])}</td>
+                    <td key={`${column}-${rowIndex}`}>
+                      {formatMetricValue(row?.[column])}
+                    </td>
                   ))}
                 </tr>
               ))}
@@ -1745,7 +1990,10 @@ onUpdate={() => {
               Download HTML
             </button>
           </div>
-          <div className="bt-html-fragment" dangerouslySetInnerHTML={{ __html: htmlSource }} />
+          <div
+            className="bt-html-fragment"
+            dangerouslySetInnerHTML={{ __html: htmlSource }}
+          />
         </div>
       );
     }
@@ -1790,7 +2038,9 @@ onUpdate={() => {
           Download HTML
         </button>
       </div>
-      <pre className="bt-json-preview">{JSON.stringify(payload ?? report, null, 2)}</pre>
+      <pre className="bt-json-preview">
+        {JSON.stringify(payload ?? report, null, 2)}
+      </pre>
     </div>
   );
 };
@@ -1832,7 +2082,14 @@ const MenuIcon = () => (
 
 // Copy Icon
 const CopyIcon = () => (
-  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+  <svg
+    width="16"
+    height="16"
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2"
+  >
     <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
     <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
   </svg>
@@ -1840,7 +2097,14 @@ const CopyIcon = () => (
 
 // Check Icon
 const CheckIcon = () => (
-  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
+  <svg
+    width="16"
+    height="16"
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2.5"
+  >
     <polyline points="20 6 9 17 4 12"></polyline>
   </svg>
 );
@@ -1887,7 +2151,11 @@ const CodeBlock = ({ title, code, icon }) => {
           </div>
         </button>
         {expanded && (
-          <button className={`copy-button ${copied ? 'copied' : ''}`} onClick={handleCopy} type="button">
+          <button
+            className={`copy-button ${copied ? "copied" : ""}`}
+            onClick={handleCopy}
+            type="button"
+          >
             {copied ? (
               <>
                 <CheckIcon />
@@ -1926,18 +2194,18 @@ export default function App() {
     return <Guide />;
   }
   const [isLoggedIn, setIsLoggedIn] = useState(
-  !!localStorage.getItem("user_id")
-);
+    !!localStorage.getItem("user_id"),
+  );
   const [query, setQuery] = useState("");
   const [refinedQuery, setRefinedQuery] = useState("");
-const [missingClarifications, setMissingClarifications] = useState([]);
-const [suggestedQueries, setSuggestedQueries] = useState([]);
-const [showRefinePanel, setShowRefinePanel] = useState(false);
-const [finalRefinedQuery, setFinalRefinedQuery] = useState("");
+  const [missingClarifications, setMissingClarifications] = useState([]);
+  const [suggestedQueries, setSuggestedQueries] = useState([]);
+  const [showRefinePanel, setShowRefinePanel] = useState(false);
+  const [finalRefinedQuery, setFinalRefinedQuery] = useState("");
   const [userMessages, setUserMessages] = useState([]);
   const [refined, setRefined] = useState(null);
   const [editedRefinedQuery, setEditedRefinedQuery] = useState("");
-  
+
   const [activeRefineTab, setActiveRefineTab] = useState("nlq");
   const [result, setResult] = useState(null);
   const [loading, setLoading] = useState(false);
@@ -1969,8 +2237,6 @@ const [finalRefinedQuery, setFinalRefinedQuery] = useState("");
   const [btBacktestQuery, setBtBacktestQuery] = useState(null);
   const [btMetadata, setBtMetadata] = useState(null);
 
-  
-
   // const streamingSections = parseStreamingContent(streamingText);
   // const isPureBacktestFlow = btFlagBt && btFlagNlq === false;
   const isPureBacktestFlow = result?.status === "bt_only";
@@ -1979,52 +2245,61 @@ const [finalRefinedQuery, setFinalRefinedQuery] = useState("");
   const screenStatus = result?.status;
   // const showBtRefineTab = btFlagBt && btBacktestQuery;
   const showBtRefineTab =
-  result?.status === "bt_only" ||
-  result?.status === "hybrid";
+    result?.status === "bt_only" || result?.status === "hybrid";
   const showNlqRefineTab = !isPureBacktestFlow;
 
   const fetchSessions = async () => {
-  try {
-    const userId = localStorage.getItem("user_id");
+    try {
+      const userId = localStorage.getItem("user_id");
 
-    if (!userId) return;
+      if (!userId) return;
 
-    const response = await listSessions(userId);
+      const response = await listSessions(userId);
 
-    console.log("SESSIONS API RESPONSE:", response);
+      console.log("SESSIONS API RESPONSE:", response);
 
-    setSessions(Array.isArray(response) ? response : []);
-  } catch (err) {
-    console.error("Failed to fetch sessions", err);
-  }
-};
+      setSessions(Array.isArray(response) ? response : []);
+    } catch (err) {
+      console.error("Failed to fetch sessions", err);
+    }
+  };
 
-useEffect(() => {
-  fetchSessions();
-}, []);
+  useEffect(() => {
+    fetchSessions();
+  }, []);
 
-  const btSummaryReport = btReports.find((report) => {
-    const reportName = String(report?.name || "");
-    const payload = report?.json;
-    const isPortfolioSummaryByName = /(^|[\\/])portfolio_summary_\d{8}_\d{6}\.(json|html)$/i.test(reportName);
-    const isPortfolioSummaryByPayload =
-      payload &&
-      typeof payload === "object" &&
-      !Array.isArray(payload) &&
-      payload.metrics &&
-      String(payload.metrics?.Ticker || "").toLowerCase() === "portfolio";
-    return isPortfolioSummaryByName || isPortfolioSummaryByPayload;
-  }) || null;
-  const btRenderableReports = btReports.filter((report) => report !== btSummaryReport);
-  const { tickerGroups: btTickerGroups, standaloneReports: btStandaloneReports } = groupBacktestReports(btRenderableReports);
+  const btSummaryReport =
+    btReports.find((report) => {
+      const reportName = String(report?.name || "");
+      const payload = report?.json;
+      const isPortfolioSummaryByName =
+        /(^|[\\/])portfolio_summary_\d{8}_\d{6}\.(json|html)$/i.test(
+          reportName,
+        );
+      const isPortfolioSummaryByPayload =
+        payload &&
+        typeof payload === "object" &&
+        !Array.isArray(payload) &&
+        payload.metrics &&
+        String(payload.metrics?.Ticker || "").toLowerCase() === "portfolio";
+      return isPortfolioSummaryByName || isPortfolioSummaryByPayload;
+    }) || null;
+  const btRenderableReports = btReports.filter(
+    (report) => report !== btSummaryReport,
+  );
+  const {
+    tickerGroups: btTickerGroups,
+    standaloneReports: btStandaloneReports,
+  } = groupBacktestReports(btRenderableReports);
   const btHasRenderableResults =
-    btReports.length > 0 || btFiles.length > 0 || btTickerGroups.length > 0 || btStandaloneReports.length > 0;
+    btReports.length > 0 ||
+    btFiles.length > 0 ||
+    btTickerGroups.length > 0 ||
+    btStandaloneReports.length > 0;
 
   const hasResultTable = React.useMemo(() => {
-  return (
-    result?.result_preview?.data?.length > 0
-  );
-}, [result]);
+    return result?.result_preview?.data?.length > 0;
+  }, [result]);
   // const visualizationFigures =
   // Array.isArray(result?.visualization?.figures)
   //   ? result.visualization.figures
@@ -2034,72 +2309,63 @@ useEffect(() => {
   //   ? result.visualization
   //   : [];
 
-const visualizationFigures = React.useMemo(() => {
-  console.log("RESULT INSIDE MEMO", result);
+  const visualizationFigures = React.useMemo(() => {
+    console.log("RESULT INSIDE MEMO", result);
 
-  if (Array.isArray(result?.visualization?.figures)) {
-    return result.visualization.figures;
-  }
-
-  if (Array.isArray(result?.visualization?.data)) {
-    return result.visualization.data;
-  }
-
-  if (Array.isArray(result?.visualization)) {
-    return result.visualization;
-  }
-
-  return [];
-}, [result]);
-console.log(
-  "visualizationFigures",
-  visualizationFigures
-);
-
-const testBtInterpret = async () => {
-  try {
-    const res = await btInterpret({
-      user_id: result.bt_input.user_id,
-      session_id: result.bt_input.session.id,
-      query_id: result.bt_input.query_id,
-      query: result.bt_input.query || result.query,
-      tickers: result.bt_input.tickers || [],
-      cycle_plan: result.bt_input.cycle_plan || []
-    });
-
-    console.log("INTERPRET RESPONSE:", res);
-    console.log("BT STATUS =", res.status);
-    if (res.status === "CLARIFY") {
-      setBtStatus("CLARIFY");
-      setBtStructuredQuery(res.structured_query);
-      setBtThoughts(res.thoughts || []);
-      setBtQuery(result.query);
+    if (Array.isArray(result?.visualization?.figures)) {
+      return result.visualization.figures;
     }
 
-  } catch (err) {
-    console.error(err);
-  }
-};
+    if (Array.isArray(result?.visualization?.data)) {
+      return result.visualization.data;
+    }
 
-const hasVisualizationCharts = React.useMemo(() => {
-  return visualizationFigures.length > 0;
-}, [visualizationFigures]);
+    if (Array.isArray(result?.visualization)) {
+      return result.visualization;
+    }
 
-const hasNlOutputs = React.useMemo(() => {
-  return (
-    hasResultTable ||
-    hasVisualizationCharts ||
-    Boolean(result?.raw_response) ||
-    Boolean(result?.content?.parts?.[0]?.text) ||
-    Boolean(result?.question)
-  );
-}, [
-  hasResultTable,
-  hasVisualizationCharts,
-  result,
-]);
-  const hasBacktestCharts =
-   !!result?.bt_result;
+    return [];
+  }, [result]);
+  console.log("visualizationFigures", visualizationFigures);
+
+  const testBtInterpret = async () => {
+    try {
+      const res = await btInterpret({
+        user_id: result.bt_input.user_id,
+        session_id: result.bt_input.session.id,
+        query_id: result.bt_input.query_id,
+        query: result.bt_input.query || result.query,
+        tickers: result.bt_input.tickers || [],
+        cycle_plan: result.bt_input.cycle_plan || [],
+      });
+
+      console.log("INTERPRET RESPONSE:", res);
+      console.log("BT STATUS =", res.status);
+      if (res.status === "CLARIFY") {
+        setBtStatus("CLARIFY");
+        setBtStructuredQuery(res.structured_query);
+        setBtThoughts(res.thoughts || []);
+        setBtQuery(result.query);
+      }
+    } catch (err) {
+      console.error(err);
+    }
+  };
+
+  const hasVisualizationCharts = React.useMemo(() => {
+    return visualizationFigures.length > 0;
+  }, [visualizationFigures]);
+
+  const hasNlOutputs = React.useMemo(() => {
+    return (
+      hasResultTable ||
+      hasVisualizationCharts ||
+      Boolean(result?.raw_response) ||
+      Boolean(result?.content?.parts?.[0]?.text) ||
+      Boolean(result?.question)
+    );
+  }, [hasResultTable, hasVisualizationCharts, result]);
+  const hasBacktestCharts = !!result?.bt_result;
 
   // Show workflow workspace as soon as a run starts (message/refine/reasoning/streaming/loading/error),
   // while keeping output-specific split checks for result cards/charts.
@@ -2117,35 +2383,24 @@ const hasNlOutputs = React.useMemo(() => {
   // Charts/tables MUST render immediately when data exists (do NOT gate behind workspaceMode).
   // We only force fullscreen during the hybrid backtest loading phase.
   const workspaceSplitEnabled = React.useMemo(() => {
-  return (
-    !isHybridQuery ||
-    workspaceMode !== "backtest-loading" ||
-    hasBacktestCharts
-  );
-}, [
-  isHybridQuery,
-  workspaceMode,
-  hasBacktestCharts,
-]);
+    return (
+      !isHybridQuery ||
+      workspaceMode !== "backtest-loading" ||
+      hasBacktestCharts
+    );
+  }, [isHybridQuery, workspaceMode, hasBacktestCharts]);
 
-const isSplitView = React.useMemo(() => {
-  return (
-    workspaceSplitEnabled &&
-    (hasNlOutputs || hasBacktestCharts)
-  );
-}, [
-  workspaceSplitEnabled,
-  hasNlOutputs,
-  hasBacktestCharts,
-]);
+  const isSplitView = React.useMemo(() => {
+    return workspaceSplitEnabled && (hasNlOutputs || hasBacktestCharts);
+  }, [workspaceSplitEnabled, hasNlOutputs, hasBacktestCharts]);
 
-console.log("SPLIT VIEW DEBUG", {
-  workspaceSplitEnabled,
-  hasNlOutputs,
-  hasBacktestCharts,
-  isSplitView,
-  result,
-});
+  console.log("SPLIT VIEW DEBUG", {
+    workspaceSplitEnabled,
+    hasNlOutputs,
+    hasBacktestCharts,
+    isSplitView,
+    result,
+  });
 
   // Hybrid workflow mode controller (HYBRID ONLY)
   useEffect(() => {
@@ -2163,19 +2418,29 @@ console.log("SPLIT VIEW DEBUG", {
     }
 
     // While BT is running (or clarifying), collapse to fullscreen processing.
-    if ((btStatus === "PENDING" || btStatus === "CLARIFY") && workspaceMode !== "backtest-loading") {
+    if (
+      (btStatus === "PENDING" || btStatus === "CLARIFY") &&
+      workspaceMode !== "backtest-loading"
+    ) {
       setWorkspaceMode("backtest-loading");
       return;
     }
 
     // When BT results exist, re-open split.
-    if (btStatus === "SUCCESS" && btHasRenderableResults && workspaceMode !== "backtest-results") {
+    if (
+      btStatus === "SUCCESS" &&
+      btHasRenderableResults &&
+      workspaceMode !== "backtest-results"
+    ) {
       setWorkspaceMode("backtest-results");
       return;
     }
 
     // If BT errors out, fall back to analytics split (keep NL outputs visible).
-    if ((btStatus === "ERROR" || btStatus === "FAILURE") && workspaceMode === "backtest-loading") {
+    if (
+      (btStatus === "ERROR" || btStatus === "FAILURE") &&
+      workspaceMode === "backtest-loading"
+    ) {
       setWorkspaceMode("analytics");
     }
   }, [
@@ -2189,14 +2454,14 @@ console.log("SPLIT VIEW DEBUG", {
   ]);
 
   const messagesEndRef = useRef(null);
-  
+
   const scrollToBottom = () => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
   };
 
   useEffect(() => {
-  scrollToBottom();
-}, [userMessages, refined, result, btStatus, btFiles, btReports]);
+    scrollToBottom();
+  }, [userMessages, refined, result, btStatus, btFiles, btReports]);
 
   useEffect(() => {
     if (!btTaskId || btStatus !== "PENDING") return undefined;
@@ -2214,28 +2479,28 @@ console.log("SPLIT VIEW DEBUG", {
         setBtReports(data.reports || []);
 
         if (data.status === "SUCCESS") {
-          
-  console.log(
-    "FIRST REPORT",
-    JSON.stringify(data.reports?.[0], null, 2)
-  );
+          console.log(
+            "FIRST REPORT",
+            JSON.stringify(data.reports?.[0], null, 2),
+          );
 
-  console.log(
-    "SECOND REPORT",
-    JSON.stringify(data.reports?.[1], null, 2)
-  );
+          console.log(
+            "SECOND REPORT",
+            JSON.stringify(data.reports?.[1], null, 2),
+          );
 
-  console.log(
-    "ALL REPORTS",
-    JSON.stringify(data.reports, null, 2)
-  );
+          console.log("ALL REPORTS", JSON.stringify(data.reports, null, 2));
 
-  setBtStatus("SUCCESS");
-  setBtError(null);
-  return;
-}
+          setBtStatus("SUCCESS");
+          setBtError(null);
+          return;
+        }
 
-        if (data.status === "ERROR" || data.status === "FAILURE" || data.status === "CLARIFY") {
+        if (
+          data.status === "ERROR" ||
+          data.status === "FAILURE" ||
+          data.status === "CLARIFY"
+        ) {
           setBtStatus(data.status);
           setBtError(data.error || null);
           if (data.structured_query) {
@@ -2274,8 +2539,11 @@ console.log("SPLIT VIEW DEBUG", {
     } else if (btResponse.status === "CLARIFY") {
       setBtStatus("CLARIFY");
       setBtStructuredQuery(btResponse.structured_query || null);
-      setBtCot(btResponse.thoughts?.map(t => t.content).join("\n") || "");
-    } else if (btResponse.status === "ERROR" || btResponse.status === "FAILURE") {
+      setBtCot(btResponse.thoughts?.map((t) => t.content).join("\n") || "");
+    } else if (
+      btResponse.status === "ERROR" ||
+      btResponse.status === "FAILURE"
+    ) {
       setBtStatus(btResponse.status);
       setBtError(btResponse.error || "Backtesting failed");
     } else if (btResponse.status === "PENDING") {
@@ -2283,48 +2551,49 @@ console.log("SPLIT VIEW DEBUG", {
       setBtStatus("PENDING");
     } else {
       setBtStatus("ERROR");
-      setBtError(btResponse.error || `Unexpected backtesting status: ${btResponse.status || "UNKNOWN"}`);
+      setBtError(
+        btResponse.error ||
+          `Unexpected backtesting status: ${btResponse.status || "UNKNOWN"}`,
+      );
     }
   };
 
   const confirmBtQuery = async () => {
-  if (!btStructuredQuery) return;
+    if (!btStructuredQuery) return;
 
-  setBtStatus("PENDING");
+    setBtStatus("PENDING");
 
-  try {
-    const res = await btExecute({
-      user_id: localStorage.getItem("user_id"),
-      session_id: localStorage.getItem("session_id"),
-      query_id: result?.query_id,
+    try {
+      const res = await btExecute({
+        user_id: localStorage.getItem("user_id"),
+        session_id: localStorage.getItem("session_id"),
+        query_id: result?.query_id,
 
-      structured_query: btStructuredQuery,
+        structured_query: btStructuredQuery,
 
-      cot: btCot,
-      original_cot: btCot
-    });
+        cot: btCot,
+        original_cot: btCot,
+      });
 
-    console.log("EXECUTE RESPONSE:", res);
+      console.log("EXECUTE RESPONSE:", res);
 
-    if (res.status === "SUCCESS") {
-      setBtStatus("SUCCESS");
+      if (res.status === "SUCCESS") {
+        setBtStatus("SUCCESS");
 
-      setBtThoughts(res.thoughts || []);
-      setBtFiles(res.files || []);
-      setBtReports(res.reports || []);
-    }
-    else if (res.status === "ERROR") {
+        setBtThoughts(res.thoughts || []);
+        setBtFiles(res.files || []);
+        setBtReports(res.reports || []);
+      } else if (res.status === "ERROR") {
+        setBtStatus("ERROR");
+        setBtError(res.error || "Backtest execution failed");
+      }
+    } catch (err) {
+      console.error(err);
+
       setBtStatus("ERROR");
-      setBtError(res.error || "Backtest execution failed");
+      setBtError(err.message || "Execution failed");
     }
-
-  } catch (err) {
-    console.error(err);
-
-    setBtStatus("ERROR");
-    setBtError(err.message || "Execution failed");
-  }
-};
+  };
 
   const retryBacktest = async () => {
     if (!btQuery) return;
@@ -2341,25 +2610,25 @@ console.log("SPLIT VIEW DEBUG", {
     const tickers = btTickerGroups.map((g) => g.ticker).filter(Boolean);
 
     try {
-  const res = await btExecute({
-    user_id: localStorage.getItem("user_id"),
-    session_id: localStorage.getItem("session_id"),
-    query_id: result?.query_id,
-    structured_query: btStructuredQuery,
-    cot: btCot,
-    original_cot: btCot,
-  });
+      const res = await btExecute({
+        user_id: localStorage.getItem("user_id"),
+        session_id: localStorage.getItem("session_id"),
+        query_id: result?.query_id,
+        structured_query: btStructuredQuery,
+        cot: btCot,
+        original_cot: btCot,
+      });
 
-  console.log("EXECUTE RESPONSE:", res);
+      console.log("EXECUTE RESPONSE:", res);
 
-  setBtStatus(res.status || "SUCCESS");
-  setBtReports(res.reports || []);
-  setBtFiles(res.files || []);
-} catch (err) {
-  console.error(err);
-  setBtStatus("ERROR");
-  setBtError(err.message || "Retry failed");
-}
+      setBtStatus(res.status || "SUCCESS");
+      setBtReports(res.reports || []);
+      setBtFiles(res.files || []);
+    } catch (err) {
+      console.error(err);
+      setBtStatus("ERROR");
+      setBtError(err.message || "Retry failed");
+    }
   };
 
   const extractTickersFromNlResult = () => {
@@ -2367,9 +2636,10 @@ console.log("SPLIT VIEW DEBUG", {
     const rows = Array.isArray(preview?.data) ? preview.data : [];
     if (!rows.length) return [];
 
-    const columns = Array.isArray(preview?.columns) && preview.columns.length > 0
-      ? preview.columns
-      : Object.keys(rows[0] || {});
+    const columns =
+      Array.isArray(preview?.columns) && preview.columns.length > 0
+        ? preview.columns
+        : Object.keys(rows[0] || {});
 
     const tickerColumn =
       columns.find((col) => normalizeColumnName(col) === "TICKER") ||
@@ -2382,8 +2652,8 @@ console.log("SPLIT VIEW DEBUG", {
       new Set(
         rows
           .map((row) => String(row?.[tickerColumn] ?? "").trim())
-          .filter(Boolean)
-      )
+          .filter(Boolean),
+      ),
     );
   };
 
@@ -2393,7 +2663,9 @@ console.log("SPLIT VIEW DEBUG", {
 
     const backtestQuery = String(btBacktestQuery || "").trim();
     if (!backtestQuery) {
-      setError("Hybrid backtest query is empty — please review the Backtesting Query tab.");
+      setError(
+        "Hybrid backtest query is empty — please review the Backtesting Query tab.",
+      );
       return;
     }
 
@@ -2418,227 +2690,225 @@ console.log("SPLIT VIEW DEBUG", {
     setBtQuery(backtestQuery);
 
     try {
-  const userId = localStorage.getItem("user_id");
-  const sessionId = localStorage.getItem("session_id");
+      const userId = localStorage.getItem("user_id");
+      const sessionId = localStorage.getItem("session_id");
 
-  const data = await btInterpret({
-    user_id: userId,
-    session_id: sessionId,
-    query: backtestQuery,
-    tickers: tickers,
-    cycle_plan: [],
-  });
+      const data = await btInterpret({
+        user_id: userId,
+        session_id: sessionId,
+        query: backtestQuery,
+        tickers: tickers,
+        cycle_plan: [],
+      });
 
-  console.log("BT INTERPRET RESPONSE:", data);
+      console.log("BT INTERPRET RESPONSE:", data);
 
-  alert("Check browser console for btInterpret response");
-}
-catch (err) {
-  console.error(err);
-  setBtStatus("ERROR");
-  setBtError(err.message || "Backtest interpret failed");
-}
+      alert("Check browser console for btInterpret response");
+    } catch (err) {
+      console.error(err);
+      setBtStatus("ERROR");
+      setBtError(err.message || "Backtest interpret failed");
+    }
   };
 
-//   const refineQuery = async (queryToRefine = null) => {
-//     resetBelow("refine");
-//     const queryToUse = queryToRefine || query;
-//     if (!queryToUse.trim()) return;
+  //   const refineQuery = async (queryToRefine = null) => {
+  //     resetBelow("refine");
+  //     const queryToUse = queryToRefine || query;
+  //     if (!queryToUse.trim()) return;
 
-//     setLoading(true);
-//     try {
-//       const userId = localStorage.getItem("user_id");
+  //     setLoading(true);
+  //     try {
+  //       const userId = localStorage.getItem("user_id");
 
-// console.log("REFINE USER ID:", userId);
-// console.log("REFINE QUERY:", queryToUse);
+  // console.log("REFINE USER ID:", userId);
+  // console.log("REFINE QUERY:", queryToUse);
 
-// const res = await axios.post(`${API_BASE}/api/refine`, {
-//   user_id: userId,
-//   query: queryToUse
-// });
-// console.log("REFINE RESPONSE", res.data);
-//       setRefined(res.data);
-//       setEditedRefinedQuery(res.data.refined_query);
+  // const res = await axios.post(`${API_BASE}/api/refine`, {
+  //   user_id: userId,
+  //   query: queryToUse
+  // });
+  // console.log("REFINE RESPONSE", res.data);
+  //       setRefined(res.data);
+  //       setEditedRefinedQuery(res.data.refined_query);
 
-//       setShowRefinePanel(true);
+  //       setShowRefinePanel(true);
 
-//       // Capture BT flags from the first splitter call
-//       setBtFlagNlq(res.data.flag_nlq ?? null);
-//       setBtFlagBt(res.data.flag_bt ?? null);
-//       setBtBacktestQuery(res.data.backtest_query ?? res.data.refined_query ?? null);
-//       setBtMetadata(res.data.bt_metadata ?? null);
-//       setActiveRefineTab(res.data.flag_nlq === false && res.data.flag_bt ? "bt" : "nlq");
-//       setShowRefinePanel(true);
-//     } catch (e) {
-//       const backendMessage =
-//         e?.response?.data?.detail?.message ||
-//         e?.response?.data?.detail ||
-//         e?.response?.data?.message ||
-//         e?.message;
-//       setError(`Refine query failed${backendMessage ? `: ${backendMessage}` : ""}`);
-//     }
-//     setLoading(false);
-//   };
-//   console.log(
-//   "SESSION DEBUG:",
-//   localStorage.getItem("session_id")
-// );
+  //       // Capture BT flags from the first splitter call
+  //       setBtFlagNlq(res.data.flag_nlq ?? null);
+  //       setBtFlagBt(res.data.flag_bt ?? null);
+  //       setBtBacktestQuery(res.data.backtest_query ?? res.data.refined_query ?? null);
+  //       setBtMetadata(res.data.bt_metadata ?? null);
+  //       setActiveRefineTab(res.data.flag_nlq === false && res.data.flag_bt ? "bt" : "nlq");
+  //       setShowRefinePanel(true);
+  //     } catch (e) {
+  //       const backendMessage =
+  //         e?.response?.data?.detail?.message ||
+  //         e?.response?.data?.detail ||
+  //         e?.response?.data?.message ||
+  //         e?.message;
+  //       setError(`Refine query failed${backendMessage ? `: ${backendMessage}` : ""}`);
+  //     }
+  //     setLoading(false);
+  //   };
+  //   console.log(
+  //   "SESSION DEBUG:",
+  //   localStorage.getItem("session_id")
+  // );
 
-//   const extractReasoning = async () => {
-//     resetBelow("reasoning");
-//     setLoading(true);
-//     try {
-//       const queryToUse = editedRefinedQuery.trim() || query;
-//       const res = await axios.post(`${API_BASE}/api/screen`, {
-//   user_id: localStorage.getItem("user_id"),
-//   session_id: localStorage.getItem("session_id"),
-//   query: queryToUse,
-//   country: country
-// });
+  //   const extractReasoning = async () => {
+  //     resetBelow("reasoning");
+  //     setLoading(true);
+  //     try {
+  //       const queryToUse = editedRefinedQuery.trim() || query;
+  //       const res = await axios.post(`${API_BASE}/api/screen`, {
+  //   user_id: localStorage.getItem("user_id"),
+  //   session_id: localStorage.getItem("session_id"),
+  //   query: queryToUse,
+  //   country: country
+  // });
 
-// console.log("FULL RESPONSE:", res.data);
-// console.log("RELEVANT COLUMNS:", res.data?.relevant_columns);
-// console.log("CONDITIONS:", res.data?.conditions);
+  // console.log("FULL RESPONSE:", res.data);
+  // console.log("RELEVANT COLUMNS:", res.data?.relevant_columns);
+  // console.log("CONDITIONS:", res.data?.conditions);
 
-// setReasoning(res.data);
+  // setReasoning(res.data);
 
-// setEditedReasoningColumns(
-//   Array.isArray(res.data?.relevant_columns)
-//     ? [...res.data.relevant_columns]
-//     : []
-// );
+  // setEditedReasoningColumns(
+  //   Array.isArray(res.data?.relevant_columns)
+  //     ? [...res.data.relevant_columns]
+  //     : []
+  // );
 
-// setEditedReasoningConditions(
-//   Array.isArray(res.data?.conditions)
-//     ? [...res.data.conditions]
-//     : []
-// );
-//     } catch (e) {
-//       const backendMessage =
-//         e?.response?.data?.detail ||
-//         e?.response?.data?.message ||
-//         e?.message;
-//       setError(
-//   `Reasoning extraction failed: ${
-//     e?.response?.data?.detail
-//       ? JSON.stringify(e.response.data.detail)
-//       : e.message
-//   }`
-// );
-//     }
-//     setLoading(false);
-//   };
-//   console.log(
-//   "SESSION DEBUG:",
-//   localStorage.getItem("session_id")
-// );
-//   const runAgent = async () => {
-//     setLoading(true);
-//     setResult(null);
+  // setEditedReasoningConditions(
+  //   Array.isArray(res.data?.conditions)
+  //     ? [...res.data.conditions]
+  //     : []
+  // );
+  //     } catch (e) {
+  //       const backendMessage =
+  //         e?.response?.data?.detail ||
+  //         e?.response?.data?.message ||
+  //         e?.message;
+  //       setError(
+  //   `Reasoning extraction failed: ${
+  //     e?.response?.data?.detail
+  //       ? JSON.stringify(e.response.data.detail)
+  //       : e.message
+  //   }`
+  // );
+  //     }
+  //     setLoading(false);
+  //   };
+  //   console.log(
+  //   "SESSION DEBUG:",
+  //   localStorage.getItem("session_id")
+  // );
+  //   const runAgent = async (directQuery = null) => {
+  //     setLoading(true);
+  //     setResult(null);
 
-//     try {
-//       const queryToUse = editedRefinedQuery.trim() || query;
+  //     try {
+  //       const queryToUse = editedRefinedQuery.trim() || query;
 
-//       // 🚨 CRITICAL FIX: Sent ONLY the 3 fields expected by your backend Swagger contract.
-//       // Do not add country, flag_nlq, etc., back here or the server will 500 error again.
-//       const payloadToSend = {
-//         user_id: localStorage.getItem("user_id") || "default",
-//         session_id: localStorage.getItem("session_id") || "default",
-//         query: queryToUse
-//       };
+  //       // 🚨 CRITICAL FIX: Sent ONLY the 3 fields expected by your backend Swagger contract.
+  //       // Do not add country, flag_nlq, etc., back here or the server will 500 error again.
+  //       const payloadToSend = {
+  //         user_id: localStorage.getItem("user_id") || "default",
+  //         session_id: localStorage.getItem("session_id") || "default",
+  //         query: queryToUse
+  //       };
 
-//       // Handle Hybrid backtest UI pending state (Do not attach these to payloadToSend)
-//       // if (btFlagBt && btFlagNlq === false) {
-//       //   setBtStatus("PENDING");
-//       //   setBtError(null);
-//       //   setBtFiles([]);
-//       //   setBtReports([]);
-//       //   setBtQuery(btBacktestQuery || queryToUse);
-//       // }
+  //       // Handle Hybrid backtest UI pending state (Do not attach these to payloadToSend)
+  //       // if (btFlagBt && btFlagNlq === false) {
+  //       //   setBtStatus("PENDING");
+  //       //   setBtError(null);
+  //       //   setBtFiles([]);
+  //       //   setBtReports([]);
+  //       //   setBtQuery(btBacktestQuery || queryToUse);
+  //       // }
 
-//       alert(JSON.stringify(payloadToSend, null, 2));
+  //       alert(JSON.stringify(payloadToSend, null, 2));
 
-//       const response = await axios.post(`${API_BASE}/api/screen`, payloadToSend);
-//       const jsonData = response.data;
-//       alert(JSON.stringify(jsonData));
+  //       const response = await axios.post(`${API_BASE}/api/screen`, payloadToSend);
+  //       const jsonData = response.data;
+  //       alert(JSON.stringify(jsonData));
 
-//       console.log("SCREEN RESPONSE", jsonData);
+  //       console.log("SCREEN RESPONSE", jsonData);
 
-//       const finalResult = {
-//         ...jsonData,
-//         result_preview: null,
-//         visualization: null
-//       };
+  //       const finalResult = {
+  //         ...jsonData,
+  //         result_preview: null,
+  //         visualization: null
+  //       };
 
-//       // 1. BULLETPROOF TABLE PARSING
-//       let tableData = 
-//         jsonData.result_preview?.data || 
-//         jsonData.dataframe || 
-//         jsonData.result || 
-//         jsonData.data;
+  //       // 1. BULLETPROOF TABLE PARSING
+  //       let tableData =
+  //         jsonData.result_preview?.data ||
+  //         jsonData.dataframe ||
+  //         jsonData.result ||
+  //         jsonData.data;
 
-//       if (typeof tableData === 'string') {
-//           try { tableData = JSON.parse(tableData); } catch(e) {}
-//       }
-//       if (tableData && !Array.isArray(tableData) && Array.isArray(tableData.data)) {
-//           tableData = tableData.data;
-//       }
-//       if (Array.isArray(tableData) && tableData.length > 0) {
-//         finalResult.result_preview = {
-//           columns: Object.keys(tableData[0]),
-//           data: tableData
-//         };
-//       }
+  //       if (typeof tableData === 'string') {
+  //           try { tableData = JSON.parse(tableData); } catch(e) {}
+  //       }
+  //       if (tableData && !Array.isArray(tableData) && Array.isArray(tableData.data)) {
+  //           tableData = tableData.data;
+  //       }
+  //       if (Array.isArray(tableData) && tableData.length > 0) {
+  //         finalResult.result_preview = {
+  //           columns: Object.keys(tableData[0]),
+  //           data: tableData
+  //         };
+  //       }
 
-//       // 2. BULLETPROOF CHART PARSING
-//       if (jsonData.visualization) {
-//         let parsedViz = jsonData.visualization;
-//         if (typeof parsedViz === 'string') {
-//             try { parsedViz = JSON.parse(parsedViz); } catch(e) {}
-//         }
-        
-//         let rawFigures = [];
-//         if (Array.isArray(parsedViz)) {
-//             rawFigures = parsedViz;
-//         } else if (parsedViz && Array.isArray(parsedViz.figures)) {
-//             rawFigures = parsedViz.figures;
-//         } else if (parsedViz && Array.isArray(parsedViz.data)) {
-//             rawFigures = parsedViz.data;
-//         }
+  //       // 2. BULLETPROOF CHART PARSING
+  //       if (jsonData.visualization) {
+  //         let parsedViz = jsonData.visualization;
+  //         if (typeof parsedViz === 'string') {
+  //             try { parsedViz = JSON.parse(parsedViz); } catch(e) {}
+  //         }
 
-//         if (rawFigures.length > 0) {
-//           const normalizedFigures = rawFigures.map((fig) => ({
-//             ...fig,
-//             data: (Array.isArray(fig.data) ? fig.data : []).map(normalizePlotlyTrace),
-//           }));
+  //         let rawFigures = [];
+  //         if (Array.isArray(parsedViz)) {
+  //             rawFigures = parsedViz;
+  //         } else if (parsedViz && Array.isArray(parsedViz.figures)) {
+  //             rawFigures = parsedViz.figures;
+  //         } else if (parsedViz && Array.isArray(parsedViz.data)) {
+  //             rawFigures = parsedViz.data;
+  //         }
 
-//           finalResult.visualization = {
-//             available: true,
-//             type: "plotly",
-//             figures: normalizedFigures
-//           };
-//         }
-//       }
+  //         if (rawFigures.length > 0) {
+  //           const normalizedFigures = rawFigures.map((fig) => ({
+  //             ...fig,
+  //             data: (Array.isArray(fig.data) ? fig.data : []).map(normalizePlotlyTrace),
+  //           }));
 
-//       setResult(finalResult);
-//       console.log("SCREEN RESULT:", finalResult);
-// console.log("SCREEN STATUS:", finalResult?.status);
+  //           finalResult.visualization = {
+  //             available: true,
+  //             type: "plotly",
+  //             figures: normalizedFigures
+  //           };
+  //         }
+  //       }
 
-//       // Trigger BT if pure BT flow
-//       // if (jsonData.flag_bt && jsonData.bt_response && jsonData.flag_nlq === false) {
-//       //   handleBtResponse(jsonData.bt_response, jsonData.backtest_query);
-//       // }
-//       console.log("SCREEN STATUS:", jsonData.status);
-// console.log("BT INPUT:", jsonData.bt_input);
+  //       setResult(finalResult);
+  //       console.log("SCREEN RESULT:", finalResult);
+  // console.log("SCREEN STATUS:", finalResult?.status);
 
-//     } catch (error) {
-//       console.error("Agent execution failed", error);
-//       const backendMessage = error?.response?.data?.detail || error.message;
-//       setError("Agent execution failed: " + backendMessage);
-//     }
-//     setLoading(false);
-//   };
+  //       // Trigger BT if pure BT flow
+  //       // if (jsonData.flag_bt && jsonData.bt_response && jsonData.flag_nlq === false) {
+  //       //   handleBtResponse(jsonData.bt_response, jsonData.backtest_query);
+  //       // }
+  //       console.log("SCREEN STATUS:", jsonData.status);
+  // console.log("BT INPUT:", jsonData.bt_input);
 
+  //     } catch (error) {
+  //       console.error("Agent execution failed", error);
+  //       const backendMessage = error?.response?.data?.detail || error.message;
+  //       setError("Agent execution failed: " + backendMessage);
+  //     }
+  //     setLoading(false);
+  //   };
 
   const resetBelow = (step) => {
     setError("");
@@ -2662,201 +2932,321 @@ catch (err) {
     }
   };
 
+  // const handleSend = async () => {
+  //   if (!query.trim()) return;
+
+  //   const userQuery = query.trim();
+
+  //   setUserMessages((prev) => [...prev, userQuery]);
+  //   setQuery("");
+  //   setLoading(true);
+  //   setError("");
+
+  //   try {
+  //     const userId = localStorage.getItem("user_id");
+  //     const sessionId = localStorage.getItem("session_id");
+
+  //     //     if (
+  //     //   result?.status === "bt_pending" &&
+  //     //   userQuery.trim().toLowerCase() === "yes"
+  //     // ) {
+
+  //     //   console.log("EXECUTING BACKTEST");
+
+  //     //   const btResponse = await btExecute({
+  //     //     user_id: userId,
+  //     //     session_id: sessionId,
+  //     //     structured_query: result.structured_query,
+  //     //   });
+
+  //     //   console.log(
+  //     //     "BT EXECUTE RESPONSE FULL",
+  //     //     JSON.stringify(btResponse, null, 2)
+  //     //   );
+
+  //     //   setResult(btResponse);
+  //     //   setWorkspaceMode("analytics");
+  //     //   setLoading(false);
+
+  //     //   return;
+  //     // }
+
+  //     // Step 1: Refine
+  //     const refineResponse = await refineQuery(userQuery);
+
+  //     console.log("REFINE RESPONSE:", refineResponse);
+
+  //     // Use backend refined query if available
+  //     const queryToRun =
+  //       refineResponse.refined_query || refineResponse.query || userQuery;
+
+  //     console.log("QUERY TO RUN:", queryToRun);
+
+  //     // Step 2: Run
+  //     const response = await runQuery(userId, sessionId, queryToRun);
+
+  //     console.log("RUN RESPONSE:", response);
+
+  //     const finalResult = response.result;
+  //     if (finalResult?.bt_manifest_path) {
+  //       try {
+  //         console.log("Fetching BT Manifest:", finalResult.bt_manifest_path);
+
+  //         const manifest = await getBtManifest(finalResult.bt_manifest_path);
+
+  //         console.log("FULL BT MANIFEST:", manifest);
+
+  //         const reports = manifest?.plot_data || manifest?.reports || [];
+
+  //         console.log("REPORTS:", reports);
+
+  //         setBtReports(reports);
+  //       } catch (err) {
+  //         console.error("Manifest fetch failed", err);
+  //       }
+  //     }
+  //     console.log("RESULT PREVIEW", finalResult.result);
+
+  //     console.log(
+  //       "FINAL RESULT FULL JSON",
+  //       JSON.stringify(finalResult, null, 2),
+  //     );
+  //     console.log("BT MANIFEST PATH:", finalResult?.bt_manifest_path);
+
+  //     console.log("BT RESULT:", finalResult?.bt_result);
+
+  //     const tableData =
+  //       finalResult.result ||
+  //       finalResult.results ||
+  //       finalResult.result_preview?.data ||
+  //       [];
+  //     console.log("FINAL RESULT OBJECT", JSON.stringify(finalResult, null, 2));
+  //     console.log("BT RESULT", finalResult.bt_result);
+
+  //     console.log("STATUS", finalResult.status);
+
+  //     console.log("STRUCTURED QUERY", finalResult.structured_query);
+
+  //     console.log("TABLE DATA", tableData);
+
+  //     setResult({
+  //       ...finalResult,
+
+  //       raw_response:
+  //         finalResult.raw_response ||
+  //         finalResult.content?.parts?.[0]?.text ||
+  //         "",
+
+  //       result_preview: finalResult.result_preview || {
+  //         data: tableData,
+  //         columns: tableData.length > 0 ? Object.keys(tableData[0]) : [],
+  //       },
+
+  //       visualization: finalResult.visualization || {
+  //         figures: [],
+  //       },
+
+  //       status: finalResult.status || "nlq_only",
+
+  //       completeness_warning: finalResult.completeness_warning || null,
+
+  //       completeness_note: finalResult.completeness_note || null,
+
+  //       bt_result: finalResult.bt_result || null,
+
+  //       bt_manifest_path: finalResult.bt_manifest_path || null,
+
+  //       structured_query: finalResult.structured_query || null,
+
+  //       question: finalResult.question || null,
+  //     });
+  //     setWorkspaceMode("analytics");
+
+  //     console.log("FINAL RESULT:", finalResult);
+  //     //     console.log(
+  //     //   "TEXT INSIDE RESULT",
+  //     //   finalEvent.content?.parts?.[0]?.text
+  //     // );
+  //     // useEffect(() => {
+  //     //   console.log(
+  //     //     "CURRENT RESULT TEXT",
+  //     //     result?.content?.parts?.[0]?.text
+  //     //   );
+  //     // }, [result]);
+  //   } catch (err) {
+  //     console.error(err);
+  //     setError(err.message || "Query execution failed");
+  //   }
+
+  //   setLoading(false);
+  // };
+
   const handleSend = async () => {
-  if (!query.trim()) return;
+    if (!query.trim()) return;
 
-  const userQuery = query.trim();
+    const userQuery = query.trim();
 
-  setUserMessages((prev) => [...prev, userQuery]);
-  setQuery("");
-  setLoading(true);
-  setError("");
+    setUserMessages((prev) => [...prev, userQuery]);
+    setQuery("");
+    setLoading(true);
+    setError("");
 
-  try {
-    const userId = localStorage.getItem("user_id");
-    const sessionId = localStorage.getItem("session_id");
+    try {
+      // ======================================
+      // BT confirmation flow
+      // ======================================
+      if (
+        result?.status === "bt_pending" &&
+        userQuery.trim().toLowerCase() === "yes"
+      ) {
+        console.log("EXECUTING BACKTEST AFTER CONFIRMATION");
 
-//     if (
-//   result?.status === "bt_pending" &&
-//   userQuery.trim().toLowerCase() === "yes"
-// ) {
+        await runAgent("yes");
 
-//   console.log("EXECUTING BACKTEST");
+        setLoading(false);
+        return;
+      }
+      const refineResponse = await refineQuery(userQuery);
 
-//   const btResponse = await btExecute({
-//     user_id: userId,
-//     session_id: sessionId,
-//     structured_query: result.structured_query,
-//   });
+      console.log("REFINE RESPONSE:", refineResponse);
 
-//   console.log(
-//     "BT EXECUTE RESPONSE FULL",
-//     JSON.stringify(btResponse, null, 2)
-//   );
+      // Populate old UI state
+      setRefined(refineResponse);
 
-//   setResult(btResponse);
-//   setWorkspaceMode("analytics");
-//   setLoading(false);
+      setEditedRefinedQuery(
+        refineResponse.refined_query || refineResponse.query || userQuery,
+      );
 
-//   return;
-// }
+      setShowRefinePanel(true);
 
-    const response = await runQuery(
-      userId,
-      sessionId,
-      userQuery
-    );
+      // Use new backend field
+      if (refineResponse.query_type === "backtesting") {
+        setActiveRefineTab("bt");
+      } else {
+        setActiveRefineTab("nlq");
+      }
 
-    console.log("RUN RESPONSE:", response);
+      // Optional: preserve these if your backend still sends them
+      setBtBacktestQuery(
+        refineResponse.backtest_query || refineResponse.refined_query || null,
+      );
+    } catch (err) {
+      console.error(err);
+      setError(err.message || "Query refinement failed");
+    }
 
-    const finalResult = response.result;
-    if (finalResult?.bt_manifest_path) {
-  try {
-    console.log(
-      "Fetching BT Manifest:",
-      finalResult.bt_manifest_path
-    );
+    setLoading(false);
+  };
 
-    const manifest = await getBtManifest(
-      finalResult.bt_manifest_path
-    );
+  const runAgent = async (directQuery = null) => {
+    setLoading(true);
+    setError("");
 
-    console.log(
-      "FULL BT MANIFEST:",
-      manifest
-    );
+    try {
+      const userId = localStorage.getItem("user_id");
+      const sessionId = localStorage.getItem("session_id");
 
-    const reports =
-      manifest?.plot_data ||
-      manifest?.reports ||
-      [];
+      const queryToRun =
+        typeof directQuery === "string"
+          ? directQuery
+          : editedRefinedQuery.trim();
 
-    console.log(
-      "REPORTS:",
-      reports
-    );
+      console.log("QUERY TO RUN:", queryToRun);
 
-    setBtReports(reports);
+      const response = await runQuery(userId, sessionId, queryToRun);
 
-  } catch (err) {
-    console.error(
-      "Manifest fetch failed",
-      err
-    );
-  }
-}
-    console.log(
-  "RESULT PREVIEW",
-  finalResult.result
-);
+      console.log("RUN RESPONSE:", response);
 
-console.log(
-  "FINAL RESULT FULL JSON",
-  JSON.stringify(finalResult, null, 2)
-);
-console.log(
-  "BT MANIFEST PATH:",
-  finalResult?.bt_manifest_path
-);
+      const finalResult = response.result;
 
-console.log(
-  "BT RESULT:",
-  finalResult?.bt_result
-);
+      // =========================
+      // BT Manifest
+      // =========================
+      if (finalResult?.bt_manifest_path) {
+        try {
+          console.log("Fetching BT Manifest:", finalResult.bt_manifest_path);
 
-const tableData =
-  finalResult.result ||
-  finalResult.results ||
-  finalResult.result_preview?.data ||
-  [];
-  console.log(
-  "FINAL RESULT OBJECT",
-  JSON.stringify(finalResult, null, 2)
-);
-console.log(
-  "BT RESULT",
-  finalResult.bt_result
-);
+          const manifest = await getBtManifest(finalResult.bt_manifest_path);
 
-console.log(
-  "STATUS",
-  finalResult.status
-);
+          console.log("FULL BT MANIFEST:", manifest);
 
-console.log(
-  "STRUCTURED QUERY",
-  finalResult.structured_query
-);
+          const reports = manifest?.plot_data || manifest?.reports || [];
 
-console.log(
-  "TABLE DATA",
-  tableData
-);
+          console.log("REPORTS:", reports);
 
-setResult({
-  ...finalResult,
+          setBtReports(reports);
+        } catch (err) {
+          console.error("Manifest fetch failed", err);
+        }
+      }
 
-  raw_response:
-    finalResult.raw_response ||
-    finalResult.content?.parts?.[0]?.text ||
-    "",
+      console.log("RESULT PREVIEW", finalResult.result);
 
-  result_preview:
-    finalResult.result_preview || {
-      data: tableData,
-      columns:
-        tableData.length > 0
-          ? Object.keys(tableData[0])
-          : [],
-    },
+      console.log(
+        "FINAL RESULT FULL JSON",
+        JSON.stringify(finalResult, null, 2),
+      );
 
-  visualization:
-    finalResult.visualization || {
-      figures: [],
-    },
+      console.log("BT MANIFEST PATH:", finalResult?.bt_manifest_path);
 
-  status:
-    finalResult.status || "nlq_only",
+      console.log("BT RESULT:", finalResult?.bt_result);
 
-  completeness_warning:
-    finalResult.completeness_warning || null,
+      const tableData =
+        finalResult.result ||
+        finalResult.results ||
+        finalResult.result_preview?.data ||
+        [];
 
-  completeness_note:
-    finalResult.completeness_note || null,
+      console.log("FINAL RESULT OBJECT", JSON.stringify(finalResult, null, 2));
 
-  bt_result:
-    finalResult.bt_result || null,
+      console.log("STATUS", finalResult.status);
 
-  bt_manifest_path:
-    finalResult.bt_manifest_path || null,
+      console.log("STRUCTURED QUERY", finalResult.structured_query);
 
-  structured_query:
-    finalResult.structured_query || null,
+      console.log("TABLE DATA", tableData);
 
-  question:
-    finalResult.question || null
-});
-    setWorkspaceMode("analytics");
+      setResult({
+        ...finalResult,
 
-    console.log("FINAL RESULT:", finalResult);
-//     console.log(
-//   "TEXT INSIDE RESULT",
-//   finalEvent.content?.parts?.[0]?.text
-// );
-// useEffect(() => {
-//   console.log(
-//     "CURRENT RESULT TEXT",
-//     result?.content?.parts?.[0]?.text
-//   );
-// }, [result]);
+        raw_response:
+          finalResult.raw_response ||
+          finalResult.content?.parts?.[0]?.text ||
+          "",
 
-  } catch (err) {
-    console.error(err);
-    setError(err.message || "Query execution failed");
-  }
+        result_preview: finalResult.result_preview || {
+          data: tableData,
+          columns: tableData.length > 0 ? Object.keys(tableData[0]) : [],
+        },
 
-  setLoading(false);
-};
+        visualization: finalResult.visualization || {
+          figures: [],
+        },
+
+        status: finalResult.status || "nlq_only",
+
+        completeness_warning: finalResult.completeness_warning || null,
+
+        completeness_note: finalResult.completeness_note || null,
+
+        bt_result: finalResult.bt_result || null,
+
+        bt_manifest_path: finalResult.bt_manifest_path || null,
+
+        structured_query: finalResult.structured_query || null,
+
+        question: finalResult.question || null,
+      });
+
+      setWorkspaceMode("analytics");
+
+      console.log("FINAL RESULT:", finalResult);
+    } catch (err) {
+      console.error(err);
+      setError(err.message || "Query execution failed");
+    }
+
+    setLoading(false);
+  };
 
   const handleKeyPress = (e) => {
     if (e.key === "Enter" && !e.shiftKey) {
@@ -2879,8 +3269,12 @@ setResult({
     const displayColumn = displayColumns.find((item) => item.id === column);
 
     return [...data].sort((a, b) => {
-      const aVal = displayColumn ? getDisplayColumnValue(a, displayColumn) : a[column];
-      const bVal = displayColumn ? getDisplayColumnValue(b, displayColumn) : b[column];
+      const aVal = displayColumn
+        ? getDisplayColumnValue(a, displayColumn)
+        : a[column];
+      const bVal = displayColumn
+        ? getDisplayColumnValue(b, displayColumn)
+        : b[column];
 
       if (aVal == null && bVal == null) return 0;
       if (aVal == null) return 1;
@@ -2888,7 +3282,8 @@ setResult({
 
       const aNum = parseFloat(aVal);
       const bNum = parseFloat(bVal);
-      const isNumeric = !isNaN(aNum) && !isNaN(bNum) && isFinite(aNum) && isFinite(bNum);
+      const isNumeric =
+        !isNaN(aNum) && !isNaN(bNum) && isFinite(aNum) && isFinite(bNum);
 
       if (isNumeric) {
         return direction === "asc" ? aNum - bNum : bNum - aNum;
@@ -2897,7 +3292,9 @@ setResult({
       const aStr = String(aVal).toLowerCase();
       const bStr = String(bVal).toLowerCase();
 
-      return direction === "asc" ? aStr.localeCompare(bStr) : bStr.localeCompare(aStr);
+      return direction === "asc"
+        ? aStr.localeCompare(bStr)
+        : bStr.localeCompare(aStr);
     });
   };
 
@@ -2913,32 +3310,27 @@ setResult({
         editedRefinedQuery,
         editedBacktestQuery: btBacktestQuery,
         result,
-        timestamp: currentChatId ? undefined : Date.now()
+        timestamp: currentChatId ? undefined : Date.now(),
       });
     }
   };
 
-  const handleNewChat = async() => {
+  const handleNewChat = async () => {
     const userId = localStorage.getItem("user_id");
 
-try {
-  const newSession = await createSession(userId);
-  
+    try {
+      const newSession = await createSession(userId);
 
-  console.log("NEW CHAT SESSION:", newSession);
-  console.log("NEW SESSION ID:", newSession.id);
-console.log("FULL RESPONSE:", JSON.stringify(newSession, null, 2));
+      console.log("NEW CHAT SESSION:", newSession);
+      console.log("NEW SESSION ID:", newSession.id);
+      console.log("FULL RESPONSE:", JSON.stringify(newSession, null, 2));
 
-  localStorage.setItem(
-  "session_id",
-  newSession.id
-);
+      localStorage.setItem("session_id", newSession.id);
 
-  await fetchSessions();
-
-} catch (err) {
-  console.error("Failed creating new session", err);
-}
+      await fetchSessions();
+    } catch (err) {
+      console.error("Failed creating new session", err);
+    }
     saveCurrentChat();
     setQuery("");
     setUserMessages([]);
@@ -2973,233 +3365,183 @@ console.log("FULL RESPONSE:", JSON.stringify(newSession, null, 2));
   };
 
   const handleLoadSession = async (session) => {
-  try {
-    const userId = localStorage.getItem("user_id");
+    try {
+      const userId = localStorage.getItem("user_id");
 
-    const response = await getSessionDetails(
-  userId,
-  session.id
-);
-const events = response.events || [];
-console.log(
-  "ALL EVENTS",
-  events.map((e, i) => ({
-    idx: i,
-    author: e.author,
-    stateKeys: Object.keys(e.actions?.stateDelta || {})
-  }))
-);
-const userMessages = events
-  .filter(
-    (e) =>
-      e.author === "user" &&
-      e.content?.parts?.[0]?.text
-  )
-  .map((e) => e.content.parts[0].text);
+      const response = await getSessionDetails(userId, session.id);
+      const events = response.events || [];
+      console.log(
+        "ALL EVENTS",
+        events.map((e, i) => ({
+          idx: i,
+          author: e.author,
+          stateKeys: Object.keys(e.actions?.stateDelta || {}),
+        })),
+      );
+      const userMessages = events
+        .filter((e) => e.author === "user" && e.content?.parts?.[0]?.text)
+        .map((e) => e.content.parts[0].text);
 
-setUserMessages(userMessages);
+      setUserMessages(userMessages);
 
-const finalEvent = [...events]
-  .reverse()
-  .find((e) => {
-    const state = e.actions?.stateDelta || {};
+      const finalEvent = [...events].reverse().find((e) => {
+        const state = e.actions?.stateDelta || {};
 
-    return (
-  state.result ||
-  state.results ||
-  state.raw_response ||
-  state.response ||
-  state.visualization ||
-  state.bt_result ||
-  state.structured_query
-);
-  });
+        return (
+          state.result ||
+          state.results ||
+          state.raw_response ||
+          state.response ||
+          state.visualization ||
+          state.bt_result ||
+          state.structured_query
+        );
+      });
 
-console.log(
-  "FINAL STATE EVENT",
-  JSON.stringify(finalEvent, null, 2)
-);
+      console.log("FINAL STATE EVENT", JSON.stringify(finalEvent, null, 2));
 
-if (finalEvent?.actions?.stateDelta) {
-  const state = finalEvent.actions.stateDelta;
+      if (finalEvent?.actions?.stateDelta) {
+        const state = finalEvent.actions.stateDelta;
 
-  console.log(
-  "STATE KEYS",
-  Object.keys(state)
-);
+        console.log("STATE KEYS", Object.keys(state));
 
-  console.log(
-    "RESTORING STATE",
-    JSON.stringify(state, null, 2)
-  );
+        console.log("RESTORING STATE", JSON.stringify(state, null, 2));
 
-  const tableData =
-  state.result ||
-  state.results ||
-  response.state?.result ||
-  response.state?.results ||
-  state.result_preview?.data ||
-  [];
+        const tableData =
+          state.result ||
+          state.results ||
+          response.state?.result ||
+          response.state?.results ||
+          state.result_preview?.data ||
+          [];
 
-  console.log(
-  "TABLE DATA RESTORED",
-  tableData
-);
+        console.log("TABLE DATA RESTORED", tableData);
 
-const resultPreview = {
-  data: tableData,
-  columns:
-    tableData.length > 0
-      ? Object.keys(tableData[0])
-      : [],
-};
+        const resultPreview = {
+          data: tableData,
+          columns: tableData.length > 0 ? Object.keys(tableData[0]) : [],
+        };
 
-setResult({
-  ...state,
+        setResult({
+          ...state,
 
-  raw_response:
-    state.raw_response ||
-    state.content?.parts?.[0]?.text ||
-    "",
+          raw_response:
+            state.raw_response || state.content?.parts?.[0]?.text || "",
 
-  result_preview:
-    state.result_preview || {
-      data: tableData,
-      columns:
-        tableData.length > 0
-          ? Object.keys(tableData[0])
-          : [],
-    },
+          result_preview: state.result_preview || {
+            data: tableData,
+            columns: tableData.length > 0 ? Object.keys(tableData[0]) : [],
+          },
 
-  visualization:
-    state.visualization || {
-      figures: [],
-    },
+          visualization: state.visualization || {
+            figures: [],
+          },
 
-  status:
-    state.status || "nlq_only",
+          status: state.status || "nlq_only",
 
-  completeness_warning:
-    state.completeness_warning || null,
+          completeness_warning: state.completeness_warning || null,
 
-  completeness_note:
-    state.completeness_note || null,
+          completeness_note: state.completeness_note || null,
 
-  bt_result:
-    state.bt_result || null,
+          bt_result: state.bt_result || null,
 
-  bt_manifest_path:
-    state.bt_manifest_path || null,
+          bt_manifest_path: state.bt_manifest_path || null,
 
-  structured_query:
-    state.structured_query || null,
+          structured_query: state.structured_query || null,
 
-  question:
-    state.question || null,
-});
+          question: state.question || null,
+        });
 
-console.log(
-  "RESTORED TEXT",
-  finalEvent.content?.parts?.[0]?.text
-);
-console.log(
-  "RESTORED RESULT",
-  {
-    tableRows: resultPreview.data.length,
-    columns: resultPreview.columns,
-    figures:
-      state.visualization?.figures?.length || 0
-  }
-);
+        console.log("RESTORED TEXT", finalEvent.content?.parts?.[0]?.text);
+        console.log("RESTORED RESULT", {
+          tableRows: resultPreview.data.length,
+          columns: resultPreview.columns,
+          figures: state.visualization?.figures?.length || 0,
+        });
 
-  setWorkspaceMode("analytics");
-}
+        setWorkspaceMode("analytics");
+      }
 
-console.log(
-  "FULL SESSION EVENTS",
-  JSON.stringify(response.events, null, 2)
-);
-console.log("SESSION RAW RESPONSE:", response);
-console.log(
-  "SESSION STATE",
-  JSON.stringify(response.state, null, 2)
-);
-console.log("RESPONSE KEYS:", Object.keys(response));
-console.log("RESPONSE HISTORY:", response.history);
-console.log("RESPONSE NL_HISTORY:", response.nl_history);
+      console.log(
+        "FULL SESSION EVENTS",
+        JSON.stringify(response.events, null, 2),
+      );
+      console.log("SESSION RAW RESPONSE:", response);
+      console.log("SESSION STATE", JSON.stringify(response.state, null, 2));
+      console.log("RESPONSE KEYS:", Object.keys(response));
+      console.log("RESPONSE HISTORY:", response.history);
+      console.log("RESPONSE NL_HISTORY:", response.nl_history);
 
-// const history = response.nl_history || [];
+      // const history = response.nl_history || [];
 
-//     const latestUserMessage = [...history]
-//       .reverse()
-//       .find((item) => item.role === "user");
+      //     const latestUserMessage = [...history]
+      //       .reverse()
+      //       .find((item) => item.role === "user");
 
-//     const latestAgentMessage = [...history]
-//       .reverse()
-//       .find((item) => item.role === "agent");
+      //     const latestAgentMessage = [...history]
+      //       .reverse()
+      //       .find((item) => item.role === "agent");
 
-//     setQuery(latestUserMessage?.message || "");
+      //     setQuery(latestUserMessage?.message || "");
 
-//     setUserMessages(
-//       history
-//         .filter((item) => item.role === "user")
-//         .map((item) => item.message)
-//     );
+      //     setUserMessages(
+      //       history
+      //         .filter((item) => item.role === "user")
+      //         .map((item) => item.message)
+      //     );
 
-//     if (latestAgentMessage?.result) {
+      //     if (latestAgentMessage?.result) {
 
-//   const rawFigures =
-//     latestAgentMessage.result?.visualization?.figures ||
-//     latestAgentMessage.result?.visualization?.data ||
-//     [];
+      //   const rawFigures =
+      //     latestAgentMessage.result?.visualization?.figures ||
+      //     latestAgentMessage.result?.visualization?.data ||
+      //     [];
 
-//   // IMPORTANT FIX
-//   const normalizedFigures = rawFigures.map((fig) => ({
-//     ...fig,
-//     data: (fig.data || []).map(normalizePlotlyTrace),
-//   }));
+      //   // IMPORTANT FIX
+      //   const normalizedFigures = rawFigures.map((fig) => ({
+      //     ...fig,
+      //     data: (fig.data || []).map(normalizePlotlyTrace),
+      //   }));
 
-//   const normalizedResult = {
-//     ...latestAgentMessage.result,
-//     visualization: {
-//       figures: normalizedFigures,
-//     },
-//     result_preview:
-//       latestAgentMessage.result?.result_preview ||
-//       (latestAgentMessage.result?.result ? {
-//         data: latestAgentMessage.result.result, // FIXED: was rows
-//         columns:
-//           latestAgentMessage.result.result.length > 0
-//             ? Object.keys(latestAgentMessage.result.result[0])
-//             : [],
-//       } : null),
-//   };
+      //   const normalizedResult = {
+      //     ...latestAgentMessage.result,
+      //     visualization: {
+      //       figures: normalizedFigures,
+      //     },
+      //     result_preview:
+      //       latestAgentMessage.result?.result_preview ||
+      //       (latestAgentMessage.result?.result ? {
+      //         data: latestAgentMessage.result.result, // FIXED: was rows
+      //         columns:
+      //           latestAgentMessage.result.result.length > 0
+      //             ? Object.keys(latestAgentMessage.result.result[0])
+      //             : [],
+      //       } : null),
+      //   };
 
-//   console.log("NORMALIZED RESULT:", normalizedResult);
+      //   console.log("NORMALIZED RESULT:", normalizedResult);
 
-//   setResult(normalizedResult);
-// }
+      //   setResult(normalizedResult);
+      // }
 
-    setWorkspaceMode("analytics");
+      setWorkspaceMode("analytics");
 
-    console.log("SESSION DETAILS:", response);
+      console.log("SESSION DETAILS:", response);
 
-    localStorage.setItem(
-      "session_id",
-      session.id
-    );
+      localStorage.setItem("session_id", session.id);
 
-    setCurrentChatId(session.id);
+      setCurrentChatId(session.id);
 
-    setSidebarOpen(false);
-
-  } catch (err) {
-    console.error("Failed loading session", err);
-    // FIX: Catch backend 500/CORS crashes so the user isn't left staring at a blank screen
-    setError("Failed to load session history. The backend server encountered an error retrieving this session.");
-    setWorkspaceMode("landing");
-  }
-};
+      setSidebarOpen(false);
+    } catch (err) {
+      console.error("Failed loading session", err);
+      // FIX: Catch backend 500/CORS crashes so the user isn't left staring at a blank screen
+      setError(
+        "Failed to load session history. The backend server encountered an error retrieving this session.",
+      );
+      setWorkspaceMode("landing");
+    }
+  };
 
   const handleLoadChat = (chat) => {
     saveCurrentChat();
@@ -3207,15 +3549,19 @@ console.log("RESPONSE NL_HISTORY:", response.nl_history);
     setQuery(chatQuery);
     setUserMessages(chatQuery ? [chatQuery] : []);
     setRefined(chat.refined || null);
-    setEditedRefinedQuery(chat.editedRefinedQuery || (chat.refined?.refined_query || ""));
+    setEditedRefinedQuery(
+      chat.editedRefinedQuery || chat.refined?.refined_query || "",
+    );
     setBtFlagNlq(chat.refined?.flag_nlq ?? null);
     setBtFlagBt(chat.refined?.flag_bt ?? null);
-    setBtBacktestQuery(chat.editedBacktestQuery || chat.refined?.backtest_query || null);
+    setBtBacktestQuery(
+      chat.editedBacktestQuery || chat.refined?.backtest_query || null,
+    );
     setActiveRefineTab(
       (chat.editedBacktestQuery || chat.refined?.backtest_query) &&
-      !(chat.editedRefinedQuery || chat.refined?.refined_query)
+        !(chat.editedRefinedQuery || chat.refined?.refined_query)
         ? "bt"
-        : "nlq"
+        : "nlq",
     );
     setResult(chat.result || null);
     setError("");
@@ -3237,79 +3583,71 @@ console.log("RESPONSE NL_HISTORY:", response.nl_history);
         refined,
         editedRefinedQuery,
         editedBacktestQuery: btBacktestQuery,
-        result
+        result,
       });
       if (chatId && !currentChatId) {
         setCurrentChatId(chatId);
       }
     }
-  }, [query, refined, result, editedRefinedQuery, btBacktestQuery, currentChatId]);
+  }, [
+    query,
+    refined,
+    result,
+    editedRefinedQuery,
+    btBacktestQuery,
+    currentChatId,
+  ]);
   if (!isLoggedIn) {
-  return (
-    <LoginPage
-      onLogin={async () => {
-  const userId = localStorage.getItem("user_id");
+    return (
+      <LoginPage
+        onLogin={async () => {
+          const userId = localStorage.getItem("user_id");
 
-  try {
-    // check existing sessions
-    const existingSessions = await listSessions(userId);
+          try {
+            // check existing sessions
+            const existingSessions = await listSessions(userId);
 
-console.log(
-  "SESSIONS API RESPONSE:",
-  existingSessions
-);
+            console.log("SESSIONS API RESPONSE:", existingSessions);
 
-const sessionsList = Array.isArray(existingSessions)
-  ? existingSessions
-  : existingSessions.sessions || [];
+            const sessionsList = Array.isArray(existingSessions)
+              ? existingSessions
+              : existingSessions.sessions || [];
 
-if (sessionsList.length === 0) {
-  const newSession = await createSession(userId);
+            if (sessionsList.length === 0) {
+              const newSession = await createSession(userId);
 
-  console.log(
-    "NEW SESSION CREATED:",
-    newSession
-  );
+              console.log("NEW SESSION CREATED:", newSession);
 
-  localStorage.setItem(
-    "session_id",
-    newSession.id
-  );
+              localStorage.setItem("session_id", newSession.id);
 
-  setSessions([newSession]);
-} else {
-  console.log(
-    "EXISTING SESSIONS:",
-    sessionsList
-  );
+              setSessions([newSession]);
+            } else {
+              console.log("EXISTING SESSIONS:", sessionsList);
 
-  localStorage.setItem(
-    "session_id",
-    sessionsList[0].id
-  );
+              localStorage.setItem("session_id", sessionsList[0].id);
 
-  console.log(
-    "SESSION STORED:",
-    localStorage.getItem("session_id")
-  );
+              console.log(
+                "SESSION STORED:",
+                localStorage.getItem("session_id"),
+              );
 
-  setSessions(sessionsList);
-}
-    await fetchSessions();
+              setSessions(sessionsList);
+            }
+            await fetchSessions();
 
-    setIsLoggedIn(true);
-  } catch (err) {
-    console.error("Login/session failed", err);
+            setIsLoggedIn(true);
+          } catch (err) {
+            console.error("Login/session failed", err);
+          }
+        }}
+      />
+    );
   }
-}}
-    />
-  );
-}
-  
+
   return (
     <div className="app-container">
       <Sidebar
-      sessions={sessions}
+        sessions={sessions}
         isOpen={sidebarOpen}
         onToggle={() => setSidebarOpen(!sidebarOpen)}
         onNewChat={handleNewChat}
@@ -3318,7 +3656,9 @@ if (sessionsList.length === 0) {
       />
       {/* <Guide /> */}
 
-      <div className={`main-content ${hasWorkflowActivity ? "main-content-split" : "main-content-landing"}`}>
+      <div
+        className={`main-content ${hasWorkflowActivity ? "main-content-split" : "main-content-landing"}`}
+      >
         <div className="chat-header">
           <button
             className="menu-toggle-btn"
@@ -3354,17 +3694,31 @@ if (sessionsList.length === 0) {
                   <div className="welcome-screen">
                     <div className="welcome-icon"></div>
                     <h2>Financial Data Analysis Agent</h2>
-                    <p>Ask questions about financial data and get intelligent insights</p>
+                    <p>
+                      Ask questions about financial data and get intelligent
+                      insights
+                    </p>
                     <div className="example-queries">
                       <p className="example-label">Try asking:</p>
                       <div className="example-chips">
-                        <button className="example-chip" onClick={() => setQuery("Show me top performing stocks")}>
+                        <button
+                          className="example-chip"
+                          onClick={() =>
+                            setQuery("Show me top performing stocks")
+                          }
+                        >
                           Top performing stocks
                         </button>
-                        <button className="example-chip" onClick={() => setQuery("Analyze revenue trends")}>
+                        <button
+                          className="example-chip"
+                          onClick={() => setQuery("Analyze revenue trends")}
+                        >
                           Revenue trends
                         </button>
-                        <button className="example-chip" onClick={() => setQuery("Compare quarterly results")}>
+                        <button
+                          className="example-chip"
+                          onClick={() => setQuery("Compare quarterly results")}
+                        >
                           Quarterly comparison
                         </button>
                       </div>
@@ -3397,18 +3751,25 @@ if (sessionsList.length === 0) {
                 </button>
               </div>
               <div className="input-footer">
-                <span className="footer-text">Press Enter to send, Shift + Enter for new line</span>
+                <span className="footer-text">
+                  Press Enter to send, Shift + Enter for new line
+                </span>
               </div>
             </div>
           </div>
         ) : (
-          <div className={`workspace-layout mode-${workspaceMode} ${isSplitView ? "split-active" : ""}`}>
+          <div
+            className={`workspace-layout mode-${workspaceMode} ${isSplitView ? "split-active" : ""}`}
+          >
             <div className="left-panel">
               <div className="content-scroll-area">
                 <div className="messages-container">
                   <div className="messages-inner">
                     {userMessages.map((userMsg, index) => (
-                      <div key={index} className="message-wrapper user-message-wrapper">
+                      <div
+                        key={index}
+                        className="message-wrapper user-message-wrapper"
+                      >
                         <div className="message user-message">
                           <div className="message-avatar user-avatar">You</div>
                           <div className="message-content">{userMsg}</div>
@@ -3420,12 +3781,22 @@ if (sessionsList.length === 0) {
                       <div className="message-wrapper assistant-message-wrapper">
                         <div className="message assistant-message">
                           <div className="message-content dashboard-card">
-                            <div className={`agent-name-badge ${isPureBacktestFlow ? "agent-orange" : "agent-cyan"}`}>
-                              <span>{isPureBacktestFlow ? "🧮 Backtesting Agent" : "🔍 Query Agent"}</span>
+                            <div
+                              className={`agent-name-badge ${isPureBacktestFlow ? "agent-orange" : "agent-cyan"}`}
+                            >
+                              <span>
+                                {isPureBacktestFlow
+                                  ? "🧮 Backtesting Agent"
+                                  : "🔍 Query Agent"}
+                              </span>
                             </div>
                             <div className="section-header">
                               <span className="section-icon"></span>
-                              <h3>{isPureBacktestFlow ? "Backtesting Query Editor" : "Query Editor"}</h3>
+                              <h3>
+                                {isPureBacktestFlow
+                                  ? "Backtesting Query Editor"
+                                  : "Query Editor"}
+                              </h3>
                             </div>
                             <div className="query-tabs">
                               {showNlqRefineTab && (
@@ -3434,7 +3805,7 @@ if (sessionsList.length === 0) {
                                   className={`query-tab ${activeRefineTab === "nlq" ? "active" : ""}`}
                                   onClick={() => setActiveRefineTab("nlq")}
                                 >
-                                  NL Query
+                                  Query
                                 </button>
                               )}
                               {showBtRefineTab && (
@@ -3449,11 +3820,15 @@ if (sessionsList.length === 0) {
                             </div>
                             {activeRefineTab === "bt" && showBtRefineTab ? (
                               <div style={{ marginBottom: "16px" }}>
-                                <label className="query-tab-label">Backtesting Query</label>
+                                <label className="query-tab-label">
+                                  Backtesting Query
+                                </label>
                                 <textarea
                                   className="editable-field"
                                   value={btBacktestQuery || ""}
-                                  onChange={(e) => setBtBacktestQuery(e.target.value)}
+                                  onChange={(e) =>
+                                    setBtBacktestQuery(e.target.value)
+                                  }
                                   rows={3}
                                   disabled={!!result || loading}
                                   placeholder="Edit the backtesting query..."
@@ -3461,11 +3836,13 @@ if (sessionsList.length === 0) {
                               </div>
                             ) : (
                               <div style={{ marginBottom: "16px" }}>
-                                <label className="query-tab-label">NL Query</label>
+                                <label className="query-tab-label">Query</label>
                                 <textarea
                                   className="editable-field"
                                   value={editedRefinedQuery}
-                                  onChange={(e) => setEditedRefinedQuery(e.target.value)}
+                                  onChange={(e) =>
+                                    setEditedRefinedQuery(e.target.value)
+                                  }
                                   rows={3}
                                   disabled={!!result || loading}
                                   placeholder="Edit the refined NL query..."
@@ -3479,11 +3856,11 @@ if (sessionsList.length === 0) {
                                 className="action-button primary"
                                 onClick={runAgent}
                                 disabled={
-  loading ||
-  (isPureBacktestFlow
-    ? !(btBacktestQuery || "").trim()
-    : !editedRefinedQuery.trim())
-}
+                                  loading ||
+                                  (isPureBacktestFlow
+                                    ? !(btBacktestQuery || "").trim()
+                                    : !editedRefinedQuery.trim())
+                                }
                                 style={{ marginTop: "12px" }}
                               >
                                 {isPureBacktestFlow
@@ -3492,58 +3869,77 @@ if (sessionsList.length === 0) {
                               </button>
                             )}
                             {isPureBacktestFlow && (
-  <button
-    className="action-button secondary"
-    onClick={testBtInterpret}
-    style={{ marginTop: "10px" }}
-  >
-    Test Interpret
-  </button>
-)}
+                              <button
+                                className="action-button secondary"
+                                onClick={testBtInterpret}
+                                style={{ marginTop: "10px" }}
+                              >
+                                Test Interpret
+                              </button>
+                            )}
 
                             {activeRefineTab !== "bt" && (
                               <>
-                                {showRefinePanel && refined?.missing_clarifications?.length > 0 && (
-                                  <div style={{ marginTop: "20px" }}>
-                                    <h3>Missing Clarifications</h3>
-                                    <ul>
-                                      {refined.missing_clarifications.map((item, index) => (
-                                        <li key={index}>
-  {typeof item === "object"
-    ? item.question || item.label
-    : item}
-</li>
-                                      ))}
-                                    </ul>
-                                  </div>
-                                )}
+                                {showRefinePanel &&
+                                  refined?.missing_clarifications?.length >
+                                    0 && (
+                                    <div style={{ marginTop: "20px" }}>
+                                      <h3>Missing Clarifications</h3>
+                                      <ul>
+                                        {refined.missing_clarifications.map(
+                                          (item, index) => (
+                                            <li key={index}>
+                                              {typeof item === "object"
+                                                ? item.question || item.label
+                                                : item}
+                                            </li>
+                                          ),
+                                        )}
+                                      </ul>
+                                    </div>
+                                  )}
                                 <div className="refine-workflow-card">
                                   <h2 className="refine-section-title">
                                     Refined Query Assistant
                                   </h2>
-                                  {showRefinePanel && refined?.suggested_queries?.length > 0 && (
-                                    <div style={{ marginTop: "20px" }}>
-                                      <h3>Suggested Queries</h3>
-                                      <div style={{ display: "flex", gap: "10px", flexWrap: "wrap" }}>
-                                        {refined.suggested_queries.map((suggestion, index) => (
-                                          <button
-                                            key={index}
-                                            onClick={() => setEditedRefinedQuery(suggestion)}
-                                            style={{
-                                              padding: "8px 12px",
-                                              borderRadius: "8px",
-                                              border: "1px solid #ccc",
-                                              cursor: "pointer",
-                                            }}
-                                          >
-                                            {suggestion}
-                                          </button>
-                                        ))}
+                                  {showRefinePanel &&
+                                    refined?.suggested_queries?.length > 0 && (
+                                      <div style={{ marginTop: "20px" }}>
+                                        <h3>Suggested Queries</h3>
+                                        <div
+                                          style={{
+                                            display: "flex",
+                                            gap: "10px",
+                                            flexWrap: "wrap",
+                                          }}
+                                        >
+                                          {refined.suggested_queries.map(
+                                            (suggestion, index) => (
+                                              <button
+                                                key={index}
+                                                onClick={() =>
+                                                  setEditedRefinedQuery(
+                                                    suggestion,
+                                                  )
+                                                }
+                                                style={{
+                                                  padding: "8px 12px",
+                                                  borderRadius: "8px",
+                                                  border: "1px solid #ccc",
+                                                  cursor: "pointer",
+                                                }}
+                                              >
+                                                {suggestion}
+                                              </button>
+                                            ),
+                                          )}
+                                        </div>
                                       </div>
-                                    </div>
-                                  )}
+                                    )}
                                   <div className="helper-message">
-                                    Please use these clarifications and suggested queries to refine your query for meaningful insights.
+                                    Please use these clarifications and
+                                    suggested queries to refine your query for
+                                    meaningful insights.
                                   </div>
                                 </div>
                               </>
@@ -3667,20 +4063,47 @@ if (sessionsList.length === 0) {
                             <div className="agent-name-badge agent-orange">
                               <span>⚙️ Hybrid Workflow</span>
                             </div>
-                            <div className="section-header" style={{ borderBottom: "none", marginBottom: "0.75rem", paddingBottom: 0 }}>
+                            <div
+                              className="section-header"
+                              style={{
+                                borderBottom: "none",
+                                marginBottom: "0.75rem",
+                                paddingBottom: 0,
+                              }}
+                            >
                               <h3>Run Backtest</h3>
                             </div>
-                            <p style={{ margin: 0, color: "#475569", lineHeight: 1.6 }}>
-                              NL analytics results are ready. Click to run the backtest (the UI will temporarily return to fullscreen while the backtest runs).
+                            <p
+                              style={{
+                                margin: 0,
+                                color: "#475569",
+                                lineHeight: 1.6,
+                              }}
+                            >
+                              NL analytics results are ready. Click to run the
+                              backtest (the UI will temporarily return to
+                              fullscreen while the backtest runs).
                             </p>
-                            <div style={{ marginTop: "16px", display: "flex", gap: "12px", flexWrap: "wrap" }}>
-                              <button className="action-button primary" type="button" onClick={startHybridBacktest} disabled={loading}>
+                            <div
+                              style={{
+                                marginTop: "16px",
+                                display: "flex",
+                                gap: "12px",
+                                flexWrap: "wrap",
+                              }}
+                            >
+                              <button
+                                className="action-button primary"
+                                type="button"
+                                onClick={startHybridBacktest}
+                                disabled={loading}
+                              >
                                 Run Backtest →
                               </button>
                               <button onClick={testBtInterpret}>
-  Test Interpret
-</button>
-                            </div>  
+                                Test Interpret
+                              </button>
+                            </div>
                           </div>
                         </div>
                       </div>
@@ -3691,8 +4114,10 @@ if (sessionsList.length === 0) {
                         <div className="message assistant-message">
                           <div className="message-content">
                             <div className="agent-name-badge nlq-badge">
-                              <div className="message-avatar assistant-avatar inline-avatar">NLQ</div>
-                              <span>NL Query Agent</span>
+                              <div className="message-avatar assistant-avatar inline-avatar">
+                                NLQ
+                              </div>
+                              <span>Query Agent</span>
                             </div>
                             {/* <CodeBlock title="Data Processing Code" code={result.code} icon="" /> */}
                           </div>
@@ -3705,10 +4130,16 @@ if (sessionsList.length === 0) {
                         <div className="message assistant-message">
                           <div className="message-content">
                             <div className="agent-name-badge nlq-badge">
-                              <div className="message-avatar assistant-avatar inline-avatar">NLQ</div>
-                              <span>NL Query Agent</span>
+                              <div className="message-avatar assistant-avatar inline-avatar">
+                                NLQ
+                              </div>
+                              <span>Query Agent</span>
                             </div>
-                            <CodeBlock title="Plot Generation Code" code={result.plot_code} icon="" />
+                            <CodeBlock
+                              title="Plot Generation Code"
+                              code={result.plot_code}
+                              icon=""
+                            />
                           </div>
                         </div>
                       </div>
@@ -3719,20 +4150,24 @@ if (sessionsList.length === 0) {
                         <div className="message assistant-message">
                           <div className="message-content">
                             <div className="agent-name-badge nlq-badge">
-                              <div className="message-avatar assistant-avatar inline-avatar">NLQ</div>
-                              <span>NL Query Agent</span>
+                              <div className="message-avatar assistant-avatar inline-avatar">
+                                NLQ
+                              </div>
+                              <span>Query Agent</span>
                             </div>
-                            <div className="processing-message-card" style={{ 
-                              display: "flex", 
-                              flexDirection: "column", 
-                              alignItems: "center", 
-                              padding: "32px 16px", 
-                              gap: "24px",
-                              backgroundColor: "rgba(248, 250, 252, 0.5)",
-                              borderRadius: "16px",
-                              border: "1px solid rgba(226, 232, 240, 0.8)"
-                            }}>
-                              
+                            <div
+                              className="processing-message-card"
+                              style={{
+                                display: "flex",
+                                flexDirection: "column",
+                                alignItems: "center",
+                                padding: "32px 16px",
+                                gap: "24px",
+                                backgroundColor: "rgba(248, 250, 252, 0.5)",
+                                borderRadius: "16px",
+                                border: "1px solid rgba(226, 232, 240, 0.8)",
+                              }}
+                            >
                               {/* Morphing AI Core Animation */}
                               {/* <motion.div
                                 style={{
@@ -3755,20 +4190,18 @@ if (sessionsList.length === 0) {
                                   repeat: Infinity,
                                 }}
                               // > */}
-                                {/* <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#ffffff" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                              {/* <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#ffffff" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                                   <path d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path>
                                   <path d="M12 8v4l3 3"></path>
                                 </svg>
                               </motion.div> */}
 
                               {loading && !result && (
-
-  <div className="message-wrapper assistant-message-wrapper">
-    <div className="message assistant-message">
-      <div className="message-content">
-
-    {/* AGENT BADGE */}
-    {/* <motion.div
+                                <div className="message-wrapper assistant-message-wrapper">
+                                  <div className="message assistant-message">
+                                    <div className="message-content">
+                                      {/* AGENT BADGE */}
+                                      {/* <motion.div
       className={`agent-name-badge ${!refined ? "agent-cyan" : "agent-purple"}`}
       initial={{ opacity: 0, y: -10 }}
       animate={{ opacity: 1, y: 0 }}
@@ -3785,245 +4218,243 @@ if (sessionsList.length === 0) {
       </span>
     </motion.div> */}
 
-    {/* MAIN AI PROCESSING CARD */}
-    <motion.div
-      initial={{ opacity: 0, scale: 0.96 }}
-      animate={{ opacity: 1, scale: 1 }}
-      transition={{ duration: 0.45 }}
-      style={{
-        width: "100%",
-        borderRadius: "28px",
-        padding: "48px 40px",
-        position: "relative",
-        overflow: "hidden",
-        background:
-          !refined
-            ? "linear-gradient(180deg, rgba(248,250,252,0.96) 0%, rgba(240,249,255,0.96) 100%)"
-            : "linear-gradient(180deg, rgba(250,245,255,0.96) 0%, rgba(245,243,255,0.96) 100%)",
-        border:
-          !refined
-            ? "1px solid rgba(56,189,248,0.18)"
-            : "1px solid rgba(168,85,247,0.18)",
-        boxShadow:
-          !refined
-            ? "0 10px 40px rgba(14,165,233,0.08)"
-            : "0 10px 40px rgba(168,85,247,0.08)",
-        display: "flex",
-        flexDirection: "column",
-        alignItems: "center",
-        gap: "32px"
-      }}
-    >
+                                      {/* MAIN AI PROCESSING CARD */}
+                                      <motion.div
+                                        initial={{ opacity: 0, scale: 0.96 }}
+                                        animate={{ opacity: 1, scale: 1 }}
+                                        transition={{ duration: 0.45 }}
+                                        style={{
+                                          width: "100%",
+                                          borderRadius: "28px",
+                                          padding: "48px 40px",
+                                          position: "relative",
+                                          overflow: "hidden",
+                                          background: !refined
+                                            ? "linear-gradient(180deg, rgba(248,250,252,0.96) 0%, rgba(240,249,255,0.96) 100%)"
+                                            : "linear-gradient(180deg, rgba(250,245,255,0.96) 0%, rgba(245,243,255,0.96) 100%)",
+                                          border: !refined
+                                            ? "1px solid rgba(56,189,248,0.18)"
+                                            : "1px solid rgba(168,85,247,0.18)",
+                                          boxShadow: !refined
+                                            ? "0 10px 40px rgba(14,165,233,0.08)"
+                                            : "0 10px 40px rgba(168,85,247,0.08)",
+                                          display: "flex",
+                                          flexDirection: "column",
+                                          alignItems: "center",
+                                          gap: "32px",
+                                        }}
+                                      >
+                                        {/* BACKGROUND GLOW */}
+                                        <div
+                                          style={{
+                                            position: "absolute",
+                                            width: "280px",
+                                            height: "280px",
+                                            borderRadius: "50%",
+                                            background: !refined
+                                              ? "rgba(59,130,246,0.12)"
+                                              : "rgba(168,85,247,0.12)",
+                                            filter: "blur(80px)",
+                                            top: "-100px",
+                                            zIndex: 0,
+                                          }}
+                                        />
 
-      {/* BACKGROUND GLOW */}
-      <div
-        style={{
-          position: "absolute",
-          width: "280px",
-          height: "280px",
-          borderRadius: "50%",
-          background:
-            !refined
-              ? "rgba(59,130,246,0.12)"
-              : "rgba(168,85,247,0.12)",
-          filter: "blur(80px)",
-          top: "-100px",
-          zIndex: 0
-        }}
-      />
-
-      {/* AI CORE */}
-      <motion.div
-        style={{
-          width: "92px",
-          height: "92px",
-          borderRadius: "30px",
-          background:
-            !refined
-              ? "linear-gradient(135deg,#06b6d4 0%,#2563eb 100%)"
-              : "linear-gradient(135deg,#8b5cf6 0%,#ec4899 100%)",
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "center",
-          position: "relative",
-          zIndex: 2,
-          boxShadow:
-            !refined
-              ? `
+                                        {/* AI CORE */}
+                                        <motion.div
+                                          style={{
+                                            width: "92px",
+                                            height: "92px",
+                                            borderRadius: "30px",
+                                            background: !refined
+                                              ? "linear-gradient(135deg,#06b6d4 0%,#2563eb 100%)"
+                                              : "linear-gradient(135deg,#8b5cf6 0%,#ec4899 100%)",
+                                            display: "flex",
+                                            alignItems: "center",
+                                            justifyContent: "center",
+                                            position: "relative",
+                                            zIndex: 2,
+                                            boxShadow: !refined
+                                              ? `
                 0 0 60px rgba(59,130,246,0.30),
                 0 12px 40px rgba(59,130,246,0.25)
               `
-              : `
+                                              : `
                 0 0 60px rgba(168,85,247,0.30),
                 0 12px 40px rgba(168,85,247,0.25)
-              `
-        }}
-        animate={{
-          scale: [1, 1.08, 1],
-          rotate: [0, 90, 180, 270, 360],
-          borderRadius: ["28%", "40%", "28%"]
-        }}
-        transition={{
-          duration: 4,
-          repeat: Infinity,
-          ease: "easeInOut"
-        }}
-      >
+              `,
+                                          }}
+                                          animate={{
+                                            scale: [1, 1.08, 1],
+                                            rotate: [0, 90, 180, 270, 360],
+                                            borderRadius: ["28%", "40%", "28%"],
+                                          }}
+                                          transition={{
+                                            duration: 4,
+                                            repeat: Infinity,
+                                            ease: "easeInOut",
+                                          }}
+                                        >
+                                          {!refined ? (
+                                            <svg
+                                              width="36"
+                                              height="36"
+                                              viewBox="0 0 24 24"
+                                              fill="none"
+                                              stroke="#fff"
+                                              strokeWidth="2.4"
+                                              strokeLinecap="round"
+                                              strokeLinejoin="round"
+                                            >
+                                              <circle
+                                                cx="11"
+                                                cy="11"
+                                                r="8"
+                                              ></circle>
+                                              <line
+                                                x1="21"
+                                                y1="21"
+                                                x2="16.65"
+                                                y2="16.65"
+                                              ></line>
+                                            </svg>
+                                          ) : (
+                                            <svg
+                                              width="36"
+                                              height="36"
+                                              viewBox="0 0 24 24"
+                                              fill="none"
+                                              stroke="#fff"
+                                              strokeWidth="2.4"
+                                              strokeLinecap="round"
+                                              strokeLinejoin="round"
+                                            >
+                                              <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"></polyline>
+                                            </svg>
+                                          )}
+                                        </motion.div>
 
-        {!refined ? (
-          <svg
-            width="36"
-            height="36"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="#fff"
-            strokeWidth="2.4"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          >
-            <circle cx="11" cy="11" r="8"></circle>
-            <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
-          </svg>
-        ) : (
-          <svg
-            width="36"
-            height="36"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="#fff"
-            strokeWidth="2.4"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          >
-            <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"></polyline>
-          </svg>
-        )}
+                                        {/* TITLE + DESCRIPTION */}
+                                        <div
+                                          style={{
+                                            textAlign: "center",
+                                            position: "relative",
+                                            zIndex: 2,
+                                          }}
+                                        >
+                                          <motion.h2
+                                            style={{
+                                              fontSize: "24px",
+                                              fontWeight: "700",
+                                              color: "#0f172a",
+                                              marginBottom: "14px",
+                                              letterSpacing: "-0.02em",
+                                            }}
+                                            animate={{
+                                              opacity: [0.65, 1, 0.65],
+                                            }}
+                                            transition={{
+                                              duration: 2,
+                                              repeat: Infinity,
+                                              ease: "easeInOut",
+                                            }}
+                                          >
+                                            "Analyzing Your Request..."
+                                          </motion.h2>
 
-      </motion.div>
+                                          <p
+                                            style={{
+                                              fontSize: "15px",
+                                              color: "#64748b",
+                                              maxWidth: "520px",
+                                              lineHeight: "1.8",
+                                              margin: "0 auto",
+                                            }}
+                                          >
+                                            "Please wait while we analyze your
+                                            financial data and prepare
+                                            insights."
+                                          </p>
+                                        </div>
 
-      {/* TITLE + DESCRIPTION */}
-      <div
-        style={{
-          textAlign: "center",
-          position: "relative",
-          zIndex: 2
-        }}
-      >
+                                        {/* LIVE WORKFLOW STEPS */}
+                                        <div
+                                          style={{
+                                            width: "100%",
+                                            maxWidth: "520px",
+                                            display: "flex",
+                                            flexDirection: "column",
+                                            gap: "14px",
+                                            position: "relative",
+                                            zIndex: 2,
+                                          }}
+                                        >
+                                          {[
+                                            "Understanding your query",
+                                            "Processing financial data",
+                                            "Generating insights",
+                                            "Preparing visualizations",
+                                          ].map((step, idx) => (
+                                            <motion.div
+                                              key={idx}
+                                              initial={{ opacity: 0.4 }}
+                                              animate={{
+                                                opacity: [0.4, 1, 0.4],
+                                              }}
+                                              transition={{
+                                                duration: 2,
+                                                repeat: Infinity,
+                                                delay: idx * 0.35,
+                                              }}
+                                              style={{
+                                                display: "flex",
+                                                alignItems: "center",
+                                                gap: "12px",
+                                                padding: "10px 14px",
+                                                borderRadius: "14px",
+                                                background:
+                                                  "rgba(255,255,255,0.65)",
+                                                border:
+                                                  "1px solid rgba(226,232,240,0.7)",
+                                              }}
+                                            >
+                                              <div
+                                                style={{
+                                                  width: "10px",
+                                                  height: "10px",
+                                                  borderRadius: "50%",
+                                                  background: !refined
+                                                    ? "#2563eb"
+                                                    : "#a855f7",
+                                                  flexShrink: 0,
+                                                }}
+                                              />
 
-        <motion.h2
-          style={{
-            fontSize: "24px",
-            fontWeight: "700",
-            color: "#0f172a",
-            marginBottom: "14px",
-            letterSpacing: "-0.02em"
-          }}
-          animate={{
-            opacity: [0.65, 1, 0.65]
-          }}
-          transition={{
-            duration: 2,
-            repeat: Infinity,
-            ease: "easeInOut"
-          }}
-        >
-          "Analyzing Your Request..."
-        </motion.h2>
+                                              <span
+                                                style={{
+                                                  fontSize: "14px",
+                                                  color: "#334155",
+                                                  fontWeight: "500",
+                                                }}
+                                              >
+                                                {step}
+                                              </span>
+                                            </motion.div>
+                                          ))}
+                                        </div>
 
-        <p
-          style={{
-            fontSize: "15px",
-            color: "#64748b",
-            maxWidth: "520px",
-            lineHeight: "1.8",
-            margin: "0 auto"
-          }}
-        >
-          "Please wait while we analyze your financial data and prepare insights."
-        </p>
-      </div>
-
-      {/* LIVE WORKFLOW STEPS */}
-      <div
-        style={{
-          width: "100%",
-          maxWidth: "520px",
-          display: "flex",
-          flexDirection: "column",
-          gap: "14px",
-          position: "relative",
-          zIndex: 2
-        }}
-      >
-
-        {[
-  "Understanding your query",
-  "Processing financial data",
-  "Generating insights",
-  "Preparing visualizations"
-].map((step, idx) => (
-          <motion.div
-            key={idx}
-            initial={{ opacity: 0.4 }}
-            animate={{ opacity: [0.4, 1, 0.4] }}
-            transition={{
-              duration: 2,
-              repeat: Infinity,
-              delay: idx * 0.35
-            }}
-            style={{
-              display: "flex",
-              alignItems: "center",
-              gap: "12px",
-              padding: "10px 14px",
-              borderRadius: "14px",
-              background:
-                "rgba(255,255,255,0.65)",
-              border:
-                "1px solid rgba(226,232,240,0.7)"
-            }}
-          >
-
-            <div
-              style={{
-                width: "10px",
-                height: "10px",
-                borderRadius: "50%",
-                background:
-                  !refined
-                    ? "#2563eb"
-                    : "#a855f7",
-                flexShrink: 0
-              }}
-            />
-
-            <span
-              style={{
-                fontSize: "14px",
-                color: "#334155",
-                fontWeight: "500"
-              }}
-            >
-              {step}
-            </span>
-
-          </motion.div>
-        ))}
-
-      </div>
-
-      {/* PREMIUM EQUALIZER */}
-      <div
-        style={{
-          display: "flex",
-          alignItems: "flex-end",
-          gap: "8px",
-          height: "42px",
-          position: "relative",
-          zIndex: 2
-        }}
-      >
-        {/* {[0,1,2,3,4].map((i) => (
+                                        {/* PREMIUM EQUALIZER */}
+                                        <div
+                                          style={{
+                                            display: "flex",
+                                            alignItems: "flex-end",
+                                            gap: "8px",
+                                            height: "42px",
+                                            position: "relative",
+                                            zIndex: 2,
+                                          }}
+                                        >
+                                          {/* {[0,1,2,3,4].map((i) => (
           <motion.div
             key={i}
             style={{
@@ -4045,35 +4476,38 @@ if (sessionsList.length === 0) {
             }}
           />
         ))} */}
-      </div>
-
-    </motion.div>
-  </div>
-</div>
-
-
-  </div>
-)}
-
+                                        </div>
+                                      </motion.div>
+                                    </div>
+                                  </div>
+                                </div>
+                              )}
 
                               {/* Data Scanning Equalizer */}
-                              <div style={{ display: "flex", gap: "6px", height: "24px", alignItems: "flex-end" }}>
+                              <div
+                                style={{
+                                  display: "flex",
+                                  gap: "6px",
+                                  height: "24px",
+                                  alignItems: "flex-end",
+                                }}
+                              >
                                 {[0, 1, 2, 3, 4].map((i) => (
                                   <motion.div
                                     key={i}
                                     style={{
                                       width: "4px",
                                       backgroundColor: "#5a5ce6",
-                                      borderRadius: "2px"
+                                      borderRadius: "2px",
                                     }}
-                                    animate={{ 
-                                      height: ["20%", "100%", "20%"] 
+                                    animate={{
+                                      height: ["20%", "100%", "20%"],
                                     }}
                                     transition={{
                                       duration: 1,
                                       repeat: Infinity,
                                       delay: i * 0.15,
-                                      ease: "easeInOut"
+                                      ease: "easeInOut",
                                     }}
                                   />
                                 ))}
@@ -4105,18 +4539,39 @@ if (sessionsList.length === 0) {
                             <div className="section-header bt-header">
                               <span className="section-icon"></span>
                               <h3>Backtesting</h3>
-                              {btQuery && <span className="bt-query-badge">{btQuery}</span>}
+                              {btQuery && (
+                                <span className="bt-query-badge">
+                                  {btQuery}
+                                </span>
+                              )}
                             </div>
 
                             {btStatus === "CLARIFY" && btStructuredQuery && (
                               <div className="bt-clarify-section">
-                                <p className="bt-clarify-text">The backtesting agent interpreted your query. Please review and confirm:</p>
+                                <p className="bt-clarify-text">
+                                  The backtesting agent interpreted your query.
+                                  Please review and confirm:
+                                </p>
                                 <div className="bt-cot-container">
-                                  <label className="reasoning-label">Chain of Thought</label>
-                                  <textarea className="editable-field" value={btCot} onChange={(e) => setBtCot(e.target.value)} rows={4} />
+                                  <label className="reasoning-label">
+                                    Chain of Thought
+                                  </label>
+                                  <textarea
+                                    className="editable-field"
+                                    value={btCot}
+                                    onChange={(e) => setBtCot(e.target.value)}
+                                    rows={4}
+                                  />
                                 </div>
-                                <pre className="bt-structured-preview">{JSON.stringify(btStructuredQuery, null, 2)}</pre>
-                                <button className="action-button primary" onClick={confirmBtQuery}>Confirm & Run Backtest →</button>
+                                <pre className="bt-structured-preview">
+                                  {JSON.stringify(btStructuredQuery, null, 2)}
+                                </pre>
+                                <button
+                                  className="action-button primary"
+                                  onClick={confirmBtQuery}
+                                >
+                                  Confirm & Run Backtest →
+                                </button>
                               </div>
                             )}
 
@@ -4124,35 +4579,59 @@ if (sessionsList.length === 0) {
                               <div className="bt-pending-card">
                                 <div className="bt-pending-spinner"></div>
                                 <div className="bt-pending-info">
-                                  <p className="bt-pending-title">Backtesting in progress...</p>
-                                  <p className="bt-pending-subtitle">Generating strategy, running simulations, creating reports</p>
+                                  <p className="bt-pending-title">
+                                    Backtesting in progress...
+                                  </p>
+                                  <p className="bt-pending-subtitle">
+                                    Generating strategy, running simulations,
+                                    creating reports
+                                  </p>
                                 </div>
                               </div>
                             )}
 
-                            {btStatus === "SUCCESS" && !btHasRenderableResults && (
-                              <div className="bt-pending-card">
-                                <div className="bt-pending-info">
-                                  <p className="bt-pending-title">Backtest completed, but no report payload was returned.</p>
+                            {btStatus === "SUCCESS" &&
+                              !btHasRenderableResults && (
+                                <div className="bt-pending-card">
+                                  <div className="bt-pending-info">
+                                    <p className="bt-pending-title">
+                                      Backtest completed, but no report payload
+                                      was returned.
+                                    </p>
+                                  </div>
                                 </div>
-                              </div>
-                            )}
+                              )}
 
-                            {(btStatus === "ERROR" || btStatus === "FAILURE") && (
+                            {(btStatus === "ERROR" ||
+                              btStatus === "FAILURE") && (
                               <div className="bt-clarify-section">
-                                <p className="bt-clarify-text">Backtesting did not produce output for this run.</p>
-                                <pre className="bt-structured-preview">{btError || "Unknown backtesting error"}</pre>
+                                <p className="bt-clarify-text">
+                                  Backtesting did not produce output for this
+                                  run.
+                                </p>
+                                <pre className="bt-structured-preview">
+                                  {btError || "Unknown backtesting error"}
+                                </pre>
                               </div>
                             )}
 
-                            {btStatus === "SUCCESS" && btHasRenderableResults && (
-                              <div className="bt-pending-card">
-                                <div className="bt-pending-info">
-                                  <p className="bt-pending-title" style={{ color: "#10B981" }}>Backtest Complete ✅</p>
-                                  <p className="bt-pending-subtitle">Results and visualizations are displayed in the right panel.</p>
+                            {btStatus === "SUCCESS" &&
+                              btHasRenderableResults && (
+                                <div className="bt-pending-card">
+                                  <div className="bt-pending-info">
+                                    <p
+                                      className="bt-pending-title"
+                                      style={{ color: "#10B981" }}
+                                    >
+                                      Backtest Complete ✅
+                                    </p>
+                                    <p className="bt-pending-subtitle">
+                                      Results and visualizations are displayed
+                                      in the right panel.
+                                    </p>
+                                  </div>
                                 </div>
-                              </div>
-                            )}
+                              )}
                           </div>
                         </div>
                       </div>
@@ -4186,286 +4665,461 @@ if (sessionsList.length === 0) {
                   </button>
                 </div>
                 <div className="input-footer">
-                  <span className="footer-text">Press Enter to send, Shift + Enter for new line</span>
+                  <span className="footer-text">
+                    Press Enter to send, Shift + Enter for new line
+                  </span>
                 </div>
               </div>
             </div>
 
             {isSplitView && (
-            <div className="right-panel">
-              <div className="right-panel-scroll">
-                {hasResultTable && (() => {
-                  const displayColumns = getResultDisplayColumns(result.result_preview);
-                  const sortedData = sortData(result.result_preview.data, sortColumn, sortDirection, displayColumns);
-                  return (
-                    <div className="visual-card">
-                      <div className="section-header" style={{ borderBottom: "none", marginBottom: "0.5rem", paddingBottom: 0 }}>
-                        <h3>Data Results</h3>
-                        <span className="result-count">{result.result_preview.data.length} rows</span>
+              <div className="right-panel">
+                <div className="right-panel-scroll">
+                  {/* 1. MOVED WARNING BLOCK OUTSIDE hasResultTable */}
+                  {(result?.result_count === 0 ||
+                    result?.completeness_warning) && (
+                    <div
+                      style={{
+                        background: "#FFF8E6",
+                        border: "1px solid #F4C542",
+                        color: "#7A5A00",
+                        padding: "16px",
+                        borderRadius: "10px",
+                        marginBottom: "20px",
+                        fontSize: "15px",
+                        lineHeight: "1.6",
+                      }}
+                    >
+                      <div
+                        style={{
+                          fontWeight: 700,
+                          marginBottom: "8px",
+                        }}
+                      >
+                        ⚠ No matching results found
                       </div>
-                      <div className="table-container">
-                        <table className="data-table">
-                          <thead>
-                            <tr>
-                              {displayColumns.map((column) => (
-                                <th key={column.id} onClick={() => handleSort(column.id)} className="sortable-header">
-                                  <div className="th-content">
-                                    <span>{column.label}</span>
-                                    {sortColumn === column.id && <span className="sort-icon">{sortDirection === "asc" ? "↑" : "↓"}</span>}
-                                  </div>
-                                </th>
-                              ))}
-                            </tr>
-                          </thead>
-                          <tbody>
-                            {sortedData.map((row, i) => (
-                              <tr key={i}>
-                                {displayColumns.map((column) => (
-                                  <td key={column.id}>{formatTableCellValue(getDisplayColumnValue(row, column))}</td>
-                                ))}
-                              </tr>
+
+                      <div>
+                        {result?.completeness_warning ||
+                          "No records matched the selected criteria."}
+                      </div>
+
+                      <div style={{ marginTop: "12px" }}>
+                        <strong>Suggestions:</strong>
+
+                        {refined?.suggested_queries?.length > 0 ? (
+                          <ul style={{ marginTop: "8px" }}>
+                            {refined.suggested_queries.map((item, index) => (
+                              <li key={index}>{item}</li>
                             ))}
-                          </tbody>
-                        </table>
+                          </ul>
+                        ) : (
+                          <ul style={{ marginTop: "8px" }}>
+                            <li>Try reducing one of the thresholds.</li>
+                            <li>Reduce the timeframe.</li>
+                            <li>Use fewer screening conditions.</li>
+                            <li>Modify the refined query and submit again.</li>
+                          </ul>
+                        )}
                       </div>
                     </div>
-                  );
-                })()}
-                {result?.status === "bt_pending" && (
-  <div className="visual-card">
-    <div
-      className="section-header"
-      style={{
-        borderBottom: "none",
-        marginBottom: "0.5rem",
-        paddingBottom: 0,
-      }}
-    >
-      <h3>Backtest Interpretation</h3>
-    </div>
+                  )}
 
-    <div
-      style={{
-        padding: "20px",
-        background: "#fff",
-        borderRadius: "12px",
-        whiteSpace: "pre-wrap",
-        lineHeight: "1.8",
-      }}
-    >
-      <pre
-        style={{
-          background: "#f8fafc",
-          padding: "16px",
-          borderRadius: "10px",
-          overflowX: "auto",
-        }}
-      >
-        {JSON.stringify(
-          result?.structured_query,
-          null,
-          2
-        )}
-      </pre>
+                  {/* 2. hasResultTable NOW ONLY WRAPS THE DATA RESULTS */}
+                  {hasResultTable &&
+                    (() => {
+                      const displayColumns = getResultDisplayColumns(
+                        result.result_preview,
+                      );
+                      const sortedData = sortData(
+                        result.result_preview.data,
+                        sortColumn,
+                        sortDirection,
+                        displayColumns,
+                      );
+                      return (
+                        <>
+                          <div className="visual-card">
+                            <div
+                              className="section-header"
+                              style={{
+                                borderBottom: "none",
+                                marginBottom: "0.5rem",
+                                paddingBottom: 0,
+                              }}
+                            >
+                              <h3>Data Results</h3>
+                              <span className="result-count">
+                                {result.result_preview.data.length} rows
+                              </span>
+                            </div>
+                            <div className="table-container">
+                              <table className="data-table">
+                                <thead>
+                                  <tr>
+                                    {displayColumns.map((column) => (
+                                      <th
+                                        key={column.id}
+                                        onClick={() => handleSort(column.id)}
+                                        className="sortable-header"
+                                      >
+                                        <div className="th-content">
+                                          <span>{column.label}</span>
+                                          {sortColumn === column.id && (
+                                            <span className="sort-icon">
+                                              {sortDirection === "asc"
+                                                ? "↑"
+                                                : "↓"}
+                                            </span>
+                                          )}
+                                        </div>
+                                      </th>
+                                    ))}
+                                  </tr>
+                                </thead>
+                                <tbody>
+                                  {sortedData.map((row, i) => (
+                                    <tr key={i}>
+                                      {displayColumns.map((column) => (
+                                        <td key={column.id}>
+                                          {formatTableCellValue(
+                                            getDisplayColumnValue(row, column),
+                                          )}
+                                        </td>
+                                      ))}
+                                    </tr>
+                                  ))}
+                                </tbody>
+                              </table>
+                            </div>
+                          </div>
+                        </>
+                      );
+                    })()}
+                  {result?.status === "bt_pending" && (
+                    <div className="visual-card">
+                      <div
+                        className="section-header"
+                        style={{
+                          borderBottom: "none",
+                          marginBottom: "0.5rem",
+                          paddingBottom: 0,
+                        }}
+                      >
+                        <h3>Backtest Interpretation</h3>
+                      </div>
 
-      <p style={{ marginTop: "20px" }}>
-        {result?.question}
-      </p>
-    </div>
-  </div>
-)}
+                      <div
+                        style={{
+                          padding: "20px",
+                          background: "#fff",
+                          borderRadius: "12px",
+                          whiteSpace: "pre-wrap",
+                          lineHeight: "1.8",
+                        }}
+                      >
+                        <pre
+                          style={{
+                            background: "#f8fafc",
+                            padding: "16px",
+                            borderRadius: "10px",
+                            overflowX: "auto",
+                          }}
+                        >
+                          {JSON.stringify(result?.structured_query, null, 2)}
+                        </pre>
 
-{result?.status !== "bt_pending" &&
-(
-  result?.raw_response ||
-  result?.content?.parts?.[0]?.text ||
-  result?.question
-) &&
-!(
-  (
-    result?.raw_response ||
-    result?.content?.parts?.[0]?.text ||
-    ""
-  ).trim()?.startsWith("{")
-) && (
-  <div className="visual-card">
-    <div
-      className="section-header"
-      style={{
-        borderBottom: "none",
-        marginBottom: "0.5rem",
-        paddingBottom: 0,
-      }}
-    >
-      <h3>AI Response</h3>
-    </div>
-
-    <div
-      style={{
-        padding: "20px",
-        background: "#fff",
-        borderRadius: "12px",
-        whiteSpace: "pre-wrap",
-        lineHeight: "1.8",
-        fontSize: "15px",
-        color: "#1e293b",
-      }}
-    >
-      {
-        result?.raw_response ||
-        result?.content?.parts?.[0]?.text ||
-        result?.question
-      }
-    </div>
-  </div>
-)}
-
-                {hasVisualizationCharts && (
-                  <div className="visual-card">
-                    <div className="section-header" style={{ borderBottom: "none", marginBottom: "0.5rem", paddingBottom: 0 }}>
-                      <h3>Visualizations</h3>
+                        <p style={{ marginTop: "20px" }}>{result?.question}</p>
+                      </div>
                     </div>
-                    <div className="charts-grid">
-                      {visualizationFigures
-  .filter(Boolean)
-  .map((figure, index) => {
-    console.log("CHART FIGURE", figure);
+                  )}
 
-    if (!figure) {
-      return null;
-    }
-                        const calculatedHeight = getPlotHeight(figure);
-                        const isHeatmap = isHeatmapFigure(figure);
-                        const isPieLike = isPieLikeFigure(figure);
-                        const chartMargin = getChartMargin(figure);
-                        return (
-                          <div className="chart-card" key={`plot-${index}`}>
-                            <Plot
-                              data={(figure.data || []).map((trace, i) => {
-                                const isLineChart = trace.type === "scatter" || trace.type === "scattergl" || !trace.type;
-                                const baseColor = trace.line?.color || trace.marker?.color || CHART_COLORS[i % CHART_COLORS.length];
-                                return {
-                                  ...trace,
-                                  marker: { ...trace.marker, color: baseColor },
-                                  line: {
-                                    ...trace.line,
-                                    width: 3,
-                                    shape: isLineChart ? "spline" : undefined,
-                                    smoothing: isLineChart ? 1.1 : undefined,
-                                    color: baseColor,
-                                  },
-                                  fill: isLineChart && (!trace.fill || trace.fill === "none") ? "tozeroy" : trace.fill,
-                                  fillcolor: isLineChart && !trace.fillcolor ? `rgba(${hexToRgb(baseColor)},0.08)` : trace.fillcolor,
-                                };
-                              })}
-                              layout={{
-                                ...CHART_THEME,
-                                ...figure.layout,
-                                dragmode: "pan",
-                                annotations: normalizePlotlyAnnotations(figure.layout?.annotations),
-                                autosize: true,
-                                height: Math.max(460, calculatedHeight),
-                                showlegend: (isHeatmap || isPieLike)
-                                  ? false
-                                  : (figure.layout?.showlegend ?? (figure.data?.length || 0) > 1),
-                                legend: (isHeatmap || isPieLike)
-                                  ? undefined
-                                  : {
-                                      orientation: "h",
-                                      y: 1.15,
-                                      x: 0,
-                                      font: { size: 12, color: "#475569" },
-                                      bgcolor: "rgba(0,0,0,0)",
+                  {result?.status !== "bt_pending" &&
+                    (result?.raw_response ||
+                      result?.content?.parts?.[0]?.text ||
+                      result?.question) &&
+                    !(
+                      result?.raw_response ||
+                      result?.content?.parts?.[0]?.text ||
+                      ""
+                    )
+                      .trim()
+                      ?.startsWith("{") && (
+                      <div className="visual-card">
+                        <div
+                          className="section-header"
+                          style={{
+                            borderBottom: "none",
+                            marginBottom: "0.5rem",
+                            paddingBottom: 0,
+                          }}
+                        >
+                          <h3>AI Response</h3>
+                        </div>
+
+                        <div
+                          style={{
+                            padding: "20px",
+                            background: "#fff",
+                            borderRadius: "12px",
+                            whiteSpace: "pre-wrap",
+                            lineHeight: "1.8",
+                            fontSize: "15px",
+                            color: "#1e293b",
+                          }}
+                        >
+                          {result?.raw_response ||
+                            result?.content?.parts?.[0]?.text ||
+                            result?.question}
+                        </div>
+                      </div>
+                    )}
+
+                  {hasVisualizationCharts && (
+                    <div className="visual-card">
+                      <div
+                        className="section-header"
+                        style={{
+                          borderBottom: "none",
+                          marginBottom: "0.5rem",
+                          paddingBottom: 0,
+                        }}
+                      >
+                        <h3>Visualizations</h3>
+                      </div>
+                      <div className="charts-grid">
+                        {visualizationFigures
+                          .filter(Boolean)
+                          .map((figure, index) => {
+                            console.log("CHART FIGURE", figure);
+
+                            if (!figure) {
+                              return null;
+                            }
+                            const calculatedHeight = getPlotHeight(figure);
+                            const isHeatmap = isHeatmapFigure(figure);
+                            const isPieLike = isPieLikeFigure(figure);
+                            const chartMargin = getChartMargin(figure);
+                            return (
+                              <div className="chart-card" key={`plot-${index}`}>
+                                <Plot
+                                  data={(figure.data || []).map((trace, i) => {
+                                    const isLineChart =
+                                      trace.type === "scatter" ||
+                                      trace.type === "scattergl" ||
+                                      !trace.type;
+                                    const baseColor =
+                                      trace.line?.color ||
+                                      trace.marker?.color ||
+                                      CHART_COLORS[i % CHART_COLORS.length];
+                                    return {
+                                      ...trace,
+                                      marker: {
+                                        ...trace.marker,
+                                        color: baseColor,
+                                      },
+                                      line: {
+                                        ...trace.line,
+                                        width: 3,
+                                        shape: isLineChart
+                                          ? "spline"
+                                          : undefined,
+                                        smoothing: isLineChart
+                                          ? 1.1
+                                          : undefined,
+                                        color: baseColor,
+                                      },
+                                      fill:
+                                        isLineChart &&
+                                        (!trace.fill || trace.fill === "none")
+                                          ? "tozeroy"
+                                          : trace.fill,
+                                      fillcolor:
+                                        isLineChart && !trace.fillcolor
+                                          ? `rgba(${hexToRgb(baseColor)},0.08)`
+                                          : trace.fillcolor,
+                                    };
+                                  })}
+                                  layout={{
+                                    ...CHART_THEME,
+                                    ...figure.layout,
+                                    dragmode: "pan",
+                                    annotations: normalizePlotlyAnnotations(
+                                      figure.layout?.annotations,
+                                    ),
+                                    autosize: true,
+                                    height: Math.max(460, calculatedHeight),
+                                    showlegend:
+                                      isHeatmap || isPieLike
+                                        ? false
+                                        : (figure.layout?.showlegend ??
+                                          (figure.data?.length || 0) > 1),
+                                    legend:
+                                      isHeatmap || isPieLike
+                                        ? undefined
+                                        : {
+                                            orientation: "h",
+                                            y: 1.15,
+                                            x: 0,
+                                            font: {
+                                              size: 12,
+                                              color: "#475569",
+                                            },
+                                            bgcolor: "rgba(0,0,0,0)",
+                                          },
+                                    xaxis: {
+                                      ...CHART_THEME.xaxis,
+                                      ...figure.layout?.xaxis,
+                                      automargin: true,
+                                      ...getRangeSliderXAxis(figure),
                                     },
-                                xaxis: { ...CHART_THEME.xaxis, ...figure.layout?.xaxis, automargin: true, ...getRangeSliderXAxis(figure) },
-                                yaxis: { ...CHART_THEME.yaxis, ...figure.layout?.yaxis, automargin: true, fixedrange: false },
-                                margin: { ...CHART_THEME.margin, ...figure.layout?.margin, ...chartMargin },
-                              }}
-                              config={{
-                                responsive: true,
-                                scrollZoom: true,
-                                displayModeBar: "hover",
-                                displaylogo: false,
-                                toImageButtonOptions: { format: "png", filename: `financial-chart-${index + 1}`, scale: 2 },
-                                modeBarButtonsToRemove: ["lasso2d", "select2d", "autoScale2d", "toggleSpikelines"],
-                              }}
-                              useResizeHandler={true}
-                              onInitialized={() => {
-  setTimeout(() => {
-    window.dispatchEvent(new Event("resize"));
-  }, 300);
-}}
-
-onUpdate={() => {
-  setTimeout(() => {
-    window.dispatchEvent(new Event("resize"));
-  }, 300);
-}}
-                              style={{ width: "100%", height: `${Math.max(460, calculatedHeight)}px` }}
-                            />
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </div>
-                )}
-
-                {hasBacktestCharts && (
-                  <div className="visual-card">
-                    <div className="bt-results-header" style={{ marginBottom: "16px" }}>
-                      <span className="bt-success-badge">Backtest Reports</span>
-                      <span className="bt-files-count">{btReports.length} report(s)</span>
-                    </div>
-
-                    {btSummaryReport && <BacktestReportCard report={btSummaryReport} />}
-
-                    {btTickerGroups.length > 0 && (
-                      <div className="bt-ticker-section">
-                        {btTickerGroups.map((group) => (
-                          <div className="bt-ticker-card" key={group.ticker}>
-                            <div className="bt-ticker-header">
-                              <div className="bt-ticker-title">{group.ticker}</div>
-                            </div>
-                            <div className="charts-grid">
-                              {group.strategy && (
-                                <div className="chart-card">
-                                  <BacktestReportCard report={group.strategy} compact={true} titleOverride="Strategy Plot" />
-                                </div>
-                              )}
-                              {group.portfolio && (
-                                <div className="chart-card">
-                                  <BacktestReportCard report={group.portfolio} compact={true} titleOverride="Stock Valuation" />
-                                </div>
-                              )}
-                            </div>
-                          </div>
-                        ))}
+                                    yaxis: {
+                                      ...CHART_THEME.yaxis,
+                                      ...figure.layout?.yaxis,
+                                      automargin: true,
+                                      fixedrange: false,
+                                    },
+                                    margin: {
+                                      ...CHART_THEME.margin,
+                                      ...figure.layout?.margin,
+                                      ...chartMargin,
+                                    },
+                                  }}
+                                  config={{
+                                    responsive: true,
+                                    scrollZoom: true,
+                                    displayModeBar: "hover",
+                                    displaylogo: false,
+                                    toImageButtonOptions: {
+                                      format: "png",
+                                      filename: `financial-chart-${index + 1}`,
+                                      scale: 2,
+                                    },
+                                    modeBarButtonsToRemove: [
+                                      "lasso2d",
+                                      "select2d",
+                                      "autoScale2d",
+                                      "toggleSpikelines",
+                                    ],
+                                  }}
+                                  useResizeHandler={true}
+                                  onInitialized={() => {
+                                    setTimeout(() => {
+                                      window.dispatchEvent(new Event("resize"));
+                                    }, 300);
+                                  }}
+                                  onUpdate={() => {
+                                    setTimeout(() => {
+                                      window.dispatchEvent(new Event("resize"));
+                                    }, 300);
+                                  }}
+                                  style={{
+                                    width: "100%",
+                                    height: `${Math.max(460, calculatedHeight)}px`,
+                                  }}
+                                />
+                              </div>
+                            );
+                          })}
                       </div>
-                    )}
-
-                    {btStandaloneReports.length > 0 && (
-                      <div className="bt-standalone-section">
-                        {btStandaloneReports.map((report, idx) => (
-                          <div className="chart-card" key={report?.name || idx}>
-                            <BacktestReportCard report={report} />
-                          </div>
-                        ))}
-                      </div>
-                    )}
-
-                    <div className="bt-rerun-section" style={{ marginTop: "24px" }}>
-                      <button className="bt-rerun-button" type="button" onClick={retryBacktest} disabled={loading}>
-                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                          <polyline points="23 4 23 10 17 10"></polyline>
-                          <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path>
-                        </svg>
-                        Rerun Backtest
-                      </button>
                     </div>
-                  </div>
-                )}
+                  )}
+
+                  {hasBacktestCharts && (
+                    <div className="visual-card">
+                      <div
+                        className="bt-results-header"
+                        style={{ marginBottom: "16px" }}
+                      >
+                        <span className="bt-success-badge">
+                          Backtest Reports
+                        </span>
+                        <span className="bt-files-count">
+                          {btReports.length} report(s)
+                        </span>
+                      </div>
+
+                      {btSummaryReport && (
+                        <BacktestReportCard report={btSummaryReport} />
+                      )}
+
+                      {btTickerGroups.length > 0 && (
+                        <div className="bt-ticker-section">
+                          {btTickerGroups.map((group) => (
+                            <div className="bt-ticker-card" key={group.ticker}>
+                              <div className="bt-ticker-header">
+                                <div className="bt-ticker-title">
+                                  {group.ticker}
+                                </div>
+                              </div>
+                              <div className="charts-grid">
+                                {group.strategy && (
+                                  <div className="chart-card">
+                                    <BacktestReportCard
+                                      report={group.strategy}
+                                      compact={true}
+                                      titleOverride="Strategy Plot"
+                                    />
+                                  </div>
+                                )}
+                                {group.portfolio && (
+                                  <div className="chart-card">
+                                    <BacktestReportCard
+                                      report={group.portfolio}
+                                      compact={true}
+                                      titleOverride="Stock Valuation"
+                                    />
+                                  </div>
+                                )}
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+
+                      {btStandaloneReports.length > 0 && (
+                        <div className="bt-standalone-section">
+                          {btStandaloneReports.map((report, idx) => (
+                            <div
+                              className="chart-card"
+                              key={report?.name || idx}
+                            >
+                              <BacktestReportCard report={report} />
+                            </div>
+                          ))}
+                        </div>
+                      )}
+
+                      <div
+                        className="bt-rerun-section"
+                        style={{ marginTop: "24px" }}
+                      >
+                        <button
+                          className="bt-rerun-button"
+                          type="button"
+                          onClick={retryBacktest}
+                          disabled={loading}
+                        >
+                          <svg
+                            width="16"
+                            height="16"
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            strokeWidth="2.5"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                          >
+                            <polyline points="23 4 23 10 17 10"></polyline>
+                            <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path>
+                          </svg>
+                          Rerun Backtest
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
               </div>
-            </div>
             )}
           </div>
         )}

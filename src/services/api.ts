@@ -9,9 +9,7 @@ const APP_NAME = "app_2";
 console.log("FINAL API URL:", API_BASE_URL);
 
 export function buildApiUrl(path: string) {
-  const normalizedPath = path.startsWith("/")
-    ? path
-    : `/${path}`;
+  const normalizedPath = path.startsWith("/") ? path : `/${path}`;
 
   return `${API_BASE_URL}${normalizedPath}`;
 }
@@ -22,16 +20,14 @@ export function buildApiUrl(path: string) {
 
 export async function createSession(userId: string) {
   const res = await fetch(
-    buildApiUrl(
-      `/apps/${APP_NAME}/users/${userId}/sessions`
-    ),
+    buildApiUrl(`/apps/${APP_NAME}/users/${userId}/sessions`),
     {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
       },
       body: JSON.stringify({}),
-    }
+    },
   );
 
   if (!res.ok) {
@@ -47,9 +43,7 @@ export async function createSession(userId: string) {
 
 export async function listSessions(userId: string) {
   const res = await fetch(
-    buildApiUrl(
-      `/apps/${APP_NAME}/users/${userId}/sessions`
-    )
+    buildApiUrl(`/apps/${APP_NAME}/users/${userId}/sessions`),
   );
 
   if (!res.ok) {
@@ -63,14 +57,9 @@ export async function listSessions(userId: string) {
    GET SINGLE SESSION
 ========================= */
 
-export async function getSession(
-  userId: string,
-  sessionId: string
-) {
+export async function getSession(userId: string, sessionId: string) {
   const res = await fetch(
-    buildApiUrl(
-      `/apps/${APP_NAME}/users/${userId}/sessions/${sessionId}`
-    )
+    buildApiUrl(`/apps/${APP_NAME}/users/${userId}/sessions/${sessionId}`),
   );
 
   if (!res.ok) {
@@ -80,10 +69,7 @@ export async function getSession(
   return res.json();
 }
 
-export async function getSessionDetails(
-  userId: string,
-  sessionId: string
-) {
+export async function getSessionDetails(userId: string, sessionId: string) {
   return getSession(userId, sessionId);
 }
 
@@ -91,17 +77,12 @@ export async function getSessionDetails(
    DELETE SESSION
 ========================= */
 
-export async function deleteSession(
-  userId: string,
-  sessionId: string
-) {
+export async function deleteSession(userId: string, sessionId: string) {
   const res = await fetch(
-    buildApiUrl(
-      `/apps/${APP_NAME}/users/${userId}/sessions/${sessionId}`
-    ),
+    buildApiUrl(`/apps/${APP_NAME}/users/${userId}/sessions/${sessionId}`),
     {
       method: "DELETE",
-    }
+    },
   );
 
   if (!res.ok) {
@@ -116,23 +97,16 @@ export async function deleteSession(
    (KEEP OLD FOR NOW)
 ========================= */
 
-export async function refineQuery(
-  userId: string,
-  query: string
-) {
-  const res = await fetch(
-    buildApiUrl("/api/refine"),
-    {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        user_id: userId,
-        query,
-      }),
-    }
-  );
+export async function refineQuery(query: string) {
+  const res = await fetch(buildApiUrl("/api/refine"), {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      query,
+    }),
+  });
 
   if (!res.ok) {
     throw new Error("Failed to refine query");
@@ -140,6 +114,31 @@ export async function refineQuery(
 
   return res.json();
 }
+
+// export async function refineQuery(
+//   userId: string,
+//   query: string
+// ) {
+//   const res = await fetch(
+//     buildApiUrl("/api/refine"),
+//     {
+//       method: "POST",
+//       headers: {
+//         "Content-Type": "application/json",
+//       },
+//       body: JSON.stringify({
+//         user_id: userId,
+//         query,
+//       }),
+//     }
+//   );
+
+//   if (!res.ok) {
+//     throw new Error("Failed to refine query");
+//   }
+
+//   return res.json();
+// }
 
 /* =========================
    FINAL SCREEN QUERY
@@ -149,22 +148,19 @@ export async function refineQuery(
 export async function screenQuery(
   userId: string,
   sessionId: string,
-  query: string
+  query: string,
 ) {
-  const res = await fetch(
-    buildApiUrl("/api/screen"),
-    {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        user_id: userId,
-        session_id: sessionId,
-        query,
-      }),
-    }
-  );
+  const res = await fetch(buildApiUrl("/api/screen"), {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      user_id: userId,
+      session_id: sessionId,
+      query,
+    }),
+  });
 
   if (!res.ok) {
     throw new Error("Failed to execute screen query");
@@ -242,7 +238,7 @@ export async function screenQuery(
 export async function runQuery(
   userId: string,
   sessionId: string,
-  query: string
+  query: string,
 ) {
   const payload = {
     app_name: APP_NAME,
@@ -260,16 +256,13 @@ export async function runQuery(
 
   console.log("RUN PAYLOAD:", payload);
 
-  const res = await fetch(
-    buildApiUrl("/api/run"),
-    {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify(payload),
-    }
-  );
+  const res = await fetch(buildApiUrl("/api/run"), {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(payload),
+  });
 
   if (!res.ok) {
     throw new Error("Failed to execute query");
@@ -298,14 +291,8 @@ export async function runQuery(
    GET BT MANIFEST
 ========================= */
 
-export async function getBtManifest(
-  manifestFilename: string
-) {
-  const res = await fetch(
-    buildApiUrl(
-      `/api/bt/manifest/${manifestFilename}`
-    )
-  );
+export async function getBtManifest(manifestFilename: string) {
+  const res = await fetch(buildApiUrl(`/api/bt/manifest/${manifestFilename}`));
 
   if (!res.ok) {
     throw new Error("Failed to fetch BT manifest");
@@ -313,10 +300,7 @@ export async function getBtManifest(
 
   const data = await res.json();
 
-  console.log(
-    "BT MANIFEST RESPONSE:",
-    data
-  );
+  console.log("BT MANIFEST RESPONSE:", data);
 
   return data;
 }
